@@ -226,13 +226,18 @@ const SURVEY=[
  {k:'g',t:'선수 출신 (중고교 이상 등록 선수)',n:5.5,rd:250,elite:true}];
 const DIVS=[{n:'복식 5.0',sum:5,cap:3},{n:'복식 6.0',sum:6,cap:3.5},{n:'복식 7.0',sum:7,cap:4},{n:'복식 8.0',sum:8,cap:4.5},{n:'복식 오픈',sum:99,cap:99}];
 
-const st={tab:'home',kind:'S',rk:{kind:'S',sex:'M',region:'',lv:'',club:'',sort:'pts'},player:null,club:null,demo:false,players:[],matches:[],clubs:[],events:[],uid:null,owner:false,canWrite:null,db:null,loaded:false,err:'',form:{kind:'S',fmt:'1',sets:[['','']],date:new Date(Date.now()+9*36e5).toISOString().slice(0,10),admin:false}};
+const st={tab:'home',kind:'S',rk:{kind:'S',sex:'M',region:'',lv:'',club:'',sort:'pts'},player:null,club:null,demo:false,players:[],matches:[],clubs:[],events:[],members:[],counts:{},uid:null,owner:false,canWrite:null,db:null,loaded:false,err:'',form:{kind:'S',fmt:'1',sets:[['','']],date:new Date(Date.now()+9*36e5).toISOString().slice(0,10),admin:false}};
 let C={P:{},res:{},conf:[]};
 const now=()=>Date.now();
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,2600)}
 const data=()=>st.demo?DEMO:{players:st.players,matches:st.matches,clubs:st.clubs,events:st.events};
 const clubName=id=>data().clubs.find(c=>c.id===id)?.name||'';
-const clubsOf=p=>(p?.clubs||[]).filter(id=>data().clubs.some(c=>c.id===id));
+const pClubs=pid=>st.demo?(C.P[pid]?.clubs||[]):st.members.filter(m=>m.player===pid).map(m=>m.club);
+const clubsOf=p=>p?pClubs(p.id).filter(id=>data().clubs.some(c=>c.id===id)):[];
+const memberIds=cid=>new Set(st.demo?Object.values(C.P).filter(p=>(p.clubs||[]).includes(cid)).map(p=>p.id):st.members.filter(m=>m.club===cid).map(m=>m.player));
+const clubCount=cid=>st.demo?memberIds(cid).size:(st.counts[cid]||0);
+const isClubBoss=c=>!st.demo&&(st.owner||c.createdBy===st.uid);
+const memDoc=(cid,pid)=>st.db.collection('club_members').doc(cid+'__'+pid);
 const myId=()=>st.demo?'d1':(st.uid&&C.P[st.uid]?st.uid:null);
 const nick=id=>C.P[id]?.nick||'(삭제됨)';
 const teamName=ids=>ids.map(nick).join(' · ');
@@ -322,14 +327,14 @@ function vJoin(){
 function vRank(){
   const f=st.rk,K=f.kind;
   hero(`<h1>${K==='S'?'단식':'복식'} 랭킹</h1><p class="sub">최근 52주, 상위 12경기 포인트 합으로 순위를 매겨요. NTRP는 실력, 포인트는 활동과 성적이에요.</p>`);
-  let list=rankList(K,f.sex).filter(p=>(!f.region||p.region===f.region)&&(!f.lv||levelOf(p[K].ntrp)===+f.lv)&&(!f.club||(p.clubs||[]).includes(f.club)));
+  let list=rankList(K,f.sex).filter(p=>(!f.region||p.region===f.region)&&(!f.lv||levelOf(p[K].ntrp)===+f.lv)&&(!f.club||pClubs(p.id).includes(f.club)));
   if(f.sort==='ntrp')list=list.slice().sort((a,b)=>b[K].ntrp-a[K].ntrp);
   const me=myId();
   return demoBar()+`<div class="seg" style="margin-top:14px"><button data-rk="kind:S" class="${K==='S'?'on':''}">단식</button><button data-rk="kind:D" class="${K==='D'?'on':''}">복식</button></div>
   <div class="filters"><select data-rkf="sex" aria-label="성별"><option value="M"${f.sex==='M'?' selected':''}>남자</option><option value="F"${f.sex==='F'?' selected':''}>여자</option></select>
   <select data-rkf="region" aria-label="지역"><option value="">전체 지역</option>${REGIONS.map(r=>`<option${f.region===r?' selected':''}>${r}</option>`).join('')}</select>
   <select data-rkf="lv" aria-label="레벨"><option value="">전체 레벨</option>${[2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7].map(l=>`<option value="${l}"${+f.lv===l?' selected':''}>${l.toFixed(1)} 레벨</option>`).join('')}</select>
-  <select data-rkf="club" aria-label="클럽"><option value="">전체 클럽</option>${data().clubs.map(c=>`<option value="${esc(c.id)}"${f.club===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+  <select data-rkf="club" aria-label="클럽"><option value="">전체 클럽</option>${data().clubs.filter(c=>st.demo||st.owner||clubsOf(C.P[myId()]).includes(c.id)).map(c=>`<option value="${esc(c.id)}"${f.club===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
   <div class="row" style="margin-top:8px"><span class="small mute">${list.length}명</span><div class="seg" style="width:180px;padding:3px"><button data-rk="sort:pts" class="${f.sort==='pts'?'on':''}" style="min-height:32px;padding:4px;font-size:14px">포인트순</button><button data-rk="sort:ntrp" class="${f.sort==='ntrp'?'on':''}" style="min-height:32px;padding:4px;font-size:14px">NTRP순</button></div></div>
   <div class="rhead"><span>#</span><span>선수</span><span>NTRP</span><span>포인트</span></div>
   ${list.length?list.map((p,i)=>{const r=p[K];return `<div class="rank${p.id===me?' me':''}" data-player="${esc(p.id)}"><div class="pos">${i+1}</div><div class="who"><b>${esc(p.nick)}</b><span>${esc(p.region)} · ${tierOf(r.ntrp)} ${r.prov?'· 잠정':''}${r.dorm?' · 휴면':''}${p.elite?' · 선출':''}</span></div><div class="n">${f2(r.ntrp)}</div><div class="pt">${r.points}</div></div>`}).join(''):'<div class="empty">조건에 맞는 선수가 없어요.</div>'}
@@ -350,17 +355,20 @@ function vPlayer(id){
 
 function vClubs(){
   const me=myId(),mine=me?clubsOf(C.P[me]):[];
-  hero(`<h1>클럽</h1><p class="sub">소속 모임별로 회원, 클럽 내 순위, 회원끼리의 전적을 봐요. 여러 클럽에 동시에 소속될 수 있어요.</p>`);
-  const cnt=id=>Object.values(C.P).filter(p=>(p.clubs||[]).includes(id)).length;
+  hero(`<h1>클럽</h1><p class="sub">소속 모임별로 회원, 클럽 내 순위, 회원끼리의 전적을 봐요. 클럽 안 정보는 회원만 볼 수 있고, 가입은 클럽장이나 운영자가 등록해 줘요.</p>`);
+  const cnt=clubCount;
   const row=c=>`<div class="clubrow" data-club="${esc(c.id)}"><div><b>${esc(c.name)}</b><div class="small mute">${esc(c.region||'')} · 회원 ${cnt(c.id)}명</div></div><span class="mute">›</span></div>`;
   const others=data().clubs.filter(c=>!mine.includes(c.id)).sort((a,b)=>cnt(b.id)-cnt(a.id));
-  return demoBar()+`<h2>내 클럽</h2><div class="card">${mine.length?mine.map(id=>row(data().clubs.find(c=>c.id===id))).join(''):'<div class="empty">아직 소속된 클럽이 없어요. 아래에서 찾아 가입하거나 새로 만드세요.</div>'}</div>
-  <h2>다른 클럽</h2><div class="card">${others.length?others.map(row).join(''):'<div class="empty">등록된 다른 클럽이 없어요.</div>'}</div>
+  return demoBar()+`<h2>내 클럽</h2><div class="card">${mine.length?mine.map(id=>row(data().clubs.find(c=>c.id===id))).join(''):'<div class="empty">아직 소속된 클럽이 없어요. 클럽장에게 등록을 요청하거나 새로 만드세요.</div>'}</div>
+  <h2>다른 클럽 <span class="small mute">(회원만 볼 수 있어요)</span></h2><div class="card">${others.length?others.map(row).join(''):'<div class="empty">등록된 다른 클럽이 없어요.</div>'}</div>
   ${me||st.owner?`<h2>클럽 만들기</h2><form id="newclub" class="card"><label for="c-name">클럽 이름</label><input id="c-name" maxlength="20" required placeholder="예: 탑테니스"><label for="c-reg">주 활동 지역</label><select id="c-reg">${REGIONS.map(r=>`<option>${r}</option>`).join('')}</select><button class="btn" type="submit" style="margin-top:12px">만들기</button></form>`:''}`;
 }
 function vClub(cid){
   const c=data().clubs.find(x=>x.id===cid);if(!c){hero(`<button class="back" data-act="cback">← 클럽 목록</button><h1>불러오는 중…</h1>`);return ''}
-  const K=st.rk.kind,me=myId(),mem=Object.values(C.P).filter(p=>(p.clubs||[]).includes(cid)),ids=new Set(mem.map(p=>p.id));
+  const K=st.rk.kind,me=myId(),ids=memberIds(cid),mem=Object.values(C.P).filter(p=>ids.has(p.id));
+  const isMem0=me&&ids.has(me);
+  if(!isMem0&&!st.owner&&!st.demo){hero(`<button class="back" data-act="cback">← 클럽 목록</button><h1>${esc(c.name)}</h1><p class="sub">${esc(c.region||'')} · 회원 ${clubCount(cid)}명</p>`);
+    return `<div class="note" style="margin-top:14px">클럽 회원만 회원 명단, 클럽 내 순위, 회원끼리의 전적을 볼 수 있어요. 가입하려면 클럽장이나 운영자에게 등록을 요청하세요.</div>`}
   const inner=C.conf.filter(m=>m.kind===K&&[...m.a,...m.b].every(id=>ids.has(id)));
   const rec={};for(const p of mem)rec[p.id]={w:0,l:0};
   for(const m of inner){const r=C.res[m.id];for(const id of m.a)(r.winA?rec[id].w++:rec[id].l++);for(const id of m.b)(r.winA?rec[id].l++:rec[id].w++)}
@@ -373,14 +381,14 @@ function vClub(cid){
    const wx=hm.filter(m=>m.a[0]===x?C.res[m.id].winA:!C.res[m.id].winA).length;
    const sel=(k,v)=>`<select data-h2h="${k}" aria-label="선수 선택">${list.map(p=>`<option value="${esc(p.id)}"${p.id===v?' selected':''}>${esc(p.nick)}</option>`).join('')}</select>`;
    h2h=`<h2>회원 간 상대 전적 (단식)</h2><div class="card"><div class="row" style="gap:8px">${sel('x',x)}<span class="mute">vs</span>${sel('y',y)}</div><div class="h2h"><div><b>${wx}</b><div class="small mute">승</div></div><span class="mute">:</span><div><b>${hm.length-wx}</b><div class="small mute">승</div></div></div><p class="small mute" style="text-align:center">예상 승률 ${Math.round(Ef(C.P[x].S.mu,C.P[y].S.mu,C.P[y].S.phi)*100)}% : ${Math.round(Ef(C.P[y].S.mu,C.P[x].S.mu,C.P[x].S.phi)*100)}%</p>${hm.slice().reverse().slice(0,10).map(m=>matchRow(m,x)).join('')}</div>`}
-  const addable=st.owner&&!st.demo?Object.values(C.P).filter(p=>!ids.has(p.id)&&p.managed):[];
-  return demoBar()+`<div class="btns">${me?(isMem?`<button class="btn warn" data-act="leave" data-id="${esc(cid)}">클럽 나가기</button>`:`<button class="btn" data-act="join" data-id="${esc(cid)}">이 클럽 가입</button>`):''}</div>
+  const boss=isClubBoss(c),addable=boss?Object.values(C.P).filter(p=>!ids.has(p.id)).sort((a,b)=>a.nick.localeCompare(b.nick,'ko')):[];
+  return demoBar()+`<div class="btns">${me&&isMem&&!st.demo?`<button class="btn warn" data-act="leave" data-id="${esc(cid)}">클럽 나가기</button>`:''}</div>
   <div class="seg" style="margin-top:14px"><button data-rk="kind:S" class="${K==='S'?'on':''}">단식</button><button data-rk="kind:D" class="${K==='D'?'on':''}">복식</button></div>
   <h2>클럽 내 순위</h2><div class="rhead"><span>#</span><span>회원</span><span>NTRP</span><span>클럽 안</span></div>
   ${list.length?list.map((p,i)=>`<div class="rank${p.id===me?' me':''}" data-player="${esc(p.id)}"><div class="pos">${i+1}</div><div class="who"><b>${esc(p.nick)}</b><span>${tierOf(p[K].ntrp)}${p[K].prov?' · 잠정':''}</span></div><div class="n">${f2(p[K].ntrp)}</div><div class="pt">${rec[p.id].w}승 ${rec[p.id].l}패</div></div>`).join(''):'<div class="empty">아직 회원이 없어요.</div>'}
   ${h2h}
   <h2>클럽 안 최근 경기</h2><div class="card">${inner.length?inner.slice(-15).reverse().map(m=>{const r=C.res[m.id];return `<div class="m"><div class="wl w">${r.winA?'A':'B'}</div><div><b>${esc(teamName(m.a))}</b> vs ${esc(teamName(m.b))} <span class="num">${esc(m.sets.map(s=>s.join('-')).join(' '))}</span><div class="small mute">${esc(m.playedOn)} · ${r.winA?esc(teamName(m.a)):esc(teamName(m.b))} 승</div></div><div></div></div>`}).join(''):'<div class="empty">회원끼리 확정된 경기가 아직 없어요.</div>'}</div>
-  ${addable.length?`<h2>운영자: 직접 등록한 선수 추가</h2><div class="card row" style="gap:8px"><select id="cm-add">${addable.map(p=>`<option value="${esc(p.id)}">${esc(p.nick)}</option>`).join('')}</select><button class="btn" data-act="addm" data-id="${esc(cid)}">추가</button></div>`:''}
+  ${boss?`<h2>회원 관리 (${st.owner?'운영자':'클럽장'})</h2><div class="card">${addable.length?`<div class="row" style="gap:8px"><select id="cm-add" aria-label="추가할 선수">${addable.map(p=>`<option value="${esc(p.id)}">${esc(p.nick)}${p.managed?' (직접 등록)':''}</option>`).join('')}</select><button class="btn" data-act="addm" data-id="${esc(cid)}">추가</button></div>`:'<p class="small mute">추가할 선수가 없어요.</p>'}${list.map(p=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(p.nick)}</span><button class="btn warn" data-act="rmm" data-id="${esc(cid)}" data-p="${esc(p.id)}" style="min-height:36px;padding:6px 10px">빼기</button></div>`).join('')}</div>`:''}
   <p class="small mute" style="margin-top:14px">클럽 안 순위는 NTRP순이고, 오른쪽 숫자는 회원끼리 한 경기만 센 전적이에요.</p>`;
 }
 const HC_PER=4,HC_MAX=6;
@@ -435,7 +443,7 @@ function vEvent(eid){
   const made=k=>pairs.filter(p=>pKind(e,p)===k).length;
   hero(`<button class="back" data-act="eback">← 교류전 목록</button><h1>${esc(e.name)}</h1><p class="sub">${esc(e.date)} · ${esc(evKindText(e))} · ${esc((FMT[e.fmt]||FMT['1']).t)} · ${e.mode==='auto'?'자동 대진':'수동 대진'}</p>
    <div class="hero-row" style="margin-top:10px;gap:20px"><div><div class="small">실제 결과</div><div class="big" style="font-size:clamp(44px,13vw,64px)">${s.cl.A.g}:${s.cl.B.g}</div></div><div><div class="small">핸디 적용</div><div class="big" style="font-size:clamp(44px,13vw,64px);color:#fff">${s.cl.A.n}:${s.cl.B.n}</div></div></div><p class="sub">${esc(lab('A'))} vs ${esc(lab('B'))}</p>`);
-  const memOf=c=>Object.values(C.P).filter(p=>(p.clubs||[]).includes(c)).sort((a,b)=>b.S.ntrp-a.S.ntrp);
+  const memOf=c=>{const m=memberIds(c);return Object.values(C.P).filter(p=>m.has(p.id)).sort((a,b)=>b.S.ntrp-a.S.ntrp)};
   const poolA=memOf(e.clubA),poolB=e.clubB?memOf(e.clubB):poolA;
   let h=demoBar();
   if(ed){
@@ -510,6 +518,7 @@ function vAdmin(){
   const ms=st.matches.slice().sort((a,b)=>b.createdAt-a.createdAt);
   const open=ms.filter(m=>m.status==='disputed'||(m.status==='pending'&&!isConfirmed(m,now())));
   return `<h2>운영자</h2><div class="card"><b>선수 직접 등록</b><p class="small mute">카페 회원처럼 계정 없이 운영자가 대신 결과를 입력할 선수예요.</p><form id="addp"><label for="a-nick">닉네임</label><input id="a-nick" maxlength="16" required><div class="row" style="gap:10px"><div style="flex:1"><label for="a-sex">성별</label><select id="a-sex"><option value="M">남자</option><option value="F">여자</option></select></div><div style="flex:1"><label for="a-reg">지역</label><select id="a-reg">${REGIONS.map(r=>`<option>${r}</option>`).join('')}</select></div></div><label for="a-sv">시작 수준</label><select id="a-sv">${SURVEY.map((s,i)=>`<option value="${s.k}"${i===2?' selected':''}>${s.n.toFixed(1)} · ${esc(s.t)}</option>`).join('')}</select><button class="btn" type="submit" style="margin-top:12px">등록</button></form></div>
+  <h2>사용자 클럽 등록</h2><div class="card"><p class="small mute">계정이 있는 회원과 직접 등록한 선수 모두 클럽에 넣을 수 있어요. 빼기는 각 클럽 페이지의 회원 관리에서 해요.</p><label for="ac-p">선수</label><select id="ac-p">${Object.values(C.P).sort((a,b)=>a.nick.localeCompare(b.nick,'ko')).map(p=>`<option value="${esc(p.id)}">${esc(p.nick)}${clubsOf(p).length?' · '+esc(clubsOf(p).map(clubName).join(', ')):''}</option>`).join('')}</select><label for="ac-c">클럽</label><select id="ac-c">${data().clubs.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select><button class="btn" data-act="admclub" style="margin-top:12px">등록</button></div>
   <h2>판정 대기 (${open.length})</h2>${open.length?open.map(m=>`<div class="card ${m.status==='disputed'?'disp':'pend'}"><b>${esc(teamName(m.a))}</b> vs <b>${esc(teamName(m.b))}</b> <span class="num">${esc(m.sets.map(s=>s.join('-')).join(' '))}</span><div class="small mute">${esc(m.playedOn)} · ${m.status==='disputed'?'이의 제기'+(m.note?': '+esc(m.note):''):'상대 확인 대기'}</div><div class="btns"><button class="btn" data-act="force" data-id="${esc(m.id)}">확정</button><button class="btn warn" data-act="void" data-id="${esc(m.id)}">무효</button></div></div>`).join(''):'<div class="card empty">대기 중인 경기가 없어요.</div>'}
   <details class="card"><summary>최근 확정 경기 무효 처리</summary>${C.conf.slice(-20).reverse().map(m=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="small">${esc(m.playedOn)} ${esc(teamName(m.a))} vs ${esc(teamName(m.b))} ${esc(m.sets.map(s=>s.join('-')).join(' '))}</span><button class="btn warn" data-act="void" data-id="${esc(m.id)}" style="min-height:36px;padding:6px 10px">무효</button></div>`).join('')||'<p class="small mute">없음</p>'}</details>`;
 }
@@ -559,8 +568,10 @@ document.addEventListener('click',async e=>{
   if(a==='delev'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 삭제? (경기 기록은 남아요)';return}await write(()=>st.db.collection('events').doc(id).delete(),'삭제했어요');st.ev=null;render();return}
 
   if(a==='cback'){st.club=null;return render()}
-  if(a==='join'||a==='leave'){const me=myId();if(!me)return toast('먼저 가입하세요');const cur=(C.P[me].clubs||[]).filter(x=>x!==id);await write(()=>st.db.collection('players').doc(me).update({clubs:a==='join'?[...cur,id]:cur}),a==='join'?'클럽에 가입했어요':'클럽에서 나왔어요');return}
-  if(a==='addm'){const sel=document.getElementById('cm-add');const pid=sel?.value;if(!pid)return;const cur=C.P[pid].clubs||[];await write(()=>st.db.collection('players').doc(pid).update({clubs:[...cur.filter(x=>x!==id),id]}),'회원을 추가했어요');return}
+  if(a==='leave'){const me=myId();if(!me)return;if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 나갈까요? (다시 들어오려면 클럽장 등록 필요)';return}await write(()=>memDoc(id,me)['del'+'ete'](),'클럽에서 나왔어요');st.club=null;render();return}
+  if(a==='rmm'){const pid=t.dataset.p;if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 빼기?';return}await write(()=>memDoc(id,pid)['del'+'ete'](),nick(pid)+' 님을 뺐어요');return}
+  if(a==='addm'){const pid=document.getElementById('cm-add')?.value;if(!pid)return;await write(()=>memDoc(id,pid).set({club:id,player:pid,addedBy:st.uid,at:Date.now()}),nick(pid)+' 님을 클럽에 등록했어요');return}
+  if(a==='admclub'){const pid=$('#ac-p')?.value,cid=$('#ac-c')?.value;if(!pid||!cid)return toast('선수와 클럽을 고르세요');if(pClubs(pid).includes(cid))return toast('이미 그 클럽 회원이에요');await write(()=>memDoc(cid,pid).set({club:cid,player:pid,addedBy:st.uid,at:Date.now()}),nick(pid)+' 님을 '+clubName(cid)+'에 등록했어요');return}
   if(a==='demo-on'){st.demo=true;st.tab='home';return render()}
   if(a==='demo-off'){st.demo=false;return render()}
   if(a==='addset'){st.form.sets.push(['','']);return render()}
@@ -592,7 +603,7 @@ document.addEventListener('submit',async e=>{
    const ok=await write(()=>st.db.collection('players').doc('m_'+Math.random().toString(36).slice(2,10)).set({nick,gender:$('#a-sex').value,region:$('#a-reg').value,startNtrp:s.n,startRd:s.rd,elite:!!s.elite,survey:s.k,uid:null,managed:true,createdAt:Date.now(),createdBy:st.uid}),nick+' 등록했어요');if(ok)f.reset();return}
   if(f.id==='newclub'){const name=$('#c-name').value.trim();if(!name)return;if(data().clubs.some(c=>c.name===name))return toast('이미 있는 클럽 이름이에요');const me=myId();if(!me&&!st.owner)return toast('먼저 가입하세요');
    const cid='c_'+Math.random().toString(36).slice(2,10);
-   const ok=await write(async()=>{await st.db.collection('clubs').doc(cid).set({name,region:$('#c-reg').value,createdBy:st.uid,createdAt:Date.now()});if(me)await st.db.collection('players').doc(me).update({clubs:[...(C.P[me].clubs||[]),cid]})},name+' 클럽을 만들었어요');if(ok){st.club=cid;render()}return}
+   const ok=await write(async()=>{await st.db.collection('clubs').doc(cid).set({name,region:$('#c-reg').value,createdBy:st.uid,createdAt:Date.now()});if(me)await memDoc(cid,me).set({club:cid,player:me,addedBy:st.uid,at:Date.now()})},name+' 클럽을 만들었어요');if(ok){st.club=cid;render()}return}
   if(f.id==='newev'){const name=$('#e-name').value.trim();if(!name)return;if(!((parseInt($('#e-ns').value,10)||0)+(parseInt($('#e-nd').value,10)||0)))return toast('단식이나 복식 경기 수를 1 이상 넣으세요');const A=$('#e-a').value,B=$('#e-b').value;if(A===B)return toast('서로 다른 두 클럽을 고르거나 "같은 클럽 안"을 고르세요');
    const eid='e_'+Math.random().toString(36).slice(2,10);
    const ok=await write(()=>st.db.collection('events').doc(eid).set({name,clubA:A,clubB:B,cnt:{S:Math.max(0,Math.min(30,parseInt($('#e-ns').value,10)||0)),D:Math.max(0,Math.min(30,parseInt($('#e-nd').value,10)||0))},kind:(parseInt($('#e-ns').value,10)||0)?'S':'D',fmt:$('#e-fmt').value,mode:$('#e-mode').value,date:$('#e-date').value,pairs:[],createdBy:st.uid,createdAt:Date.now()}),'교류전을 만들었어요');if(ok){st.ev=eid;st.evSel=null;render()}return}
@@ -609,9 +620,9 @@ document.addEventListener('submit',async e=>{
 
 // ---- boot (Supabase)
 const CFG=window.APP_CONFIG||{};
-const TABLES=['players','matches','clubs','events'];
+const TABLES=['players','matches','clubs','events','club_members'];
 let sb=null;const cache={},subs={};
-async function refresh(t){const{data:rows,error}=await sb.from(t).select('id,data');if(error)throw error;cache[t]=Object.fromEntries(rows.map(r=>[r.id,r.data||{}]));(subs[t]||[]).forEach(fn=>fn())}
+async function refresh(t){const{data:rows,error}=await sb.from(t).select('id,data');if(error)throw error;cache[t]=Object.fromEntries(rows.map(r=>[r.id,r.data||{}]));(subs[t]||[]).forEach(fn=>fn());if(t==='club_members'&&cache.events)refresh('events').catch(()=>{})}
 const snapOf=t=>({docs:Object.entries(cache[t]||{}).map(([id,d])=>({id,exists:true,data:()=>d})),metadata:{fromCache:false}});
 const denied=()=>({code:'invalid_argument'});
 const sbdb={collection:t=>({
@@ -625,6 +636,7 @@ async function signOut(){await sb.auth.signOut();location.reload()}
 async function applySession(session){
   st.uid=session?.user?.id||null;st.email=session?.user?.email||'';st.canWrite=!!st.uid;st.owner=false;
   if(st.uid){const{data}=await sb.rpc('is_admin');st.owner=!!data}
+  TABLES.forEach(t=>{if(cache[t])refresh(t).catch(()=>{})});
   render();
 }
 (async()=>{
@@ -637,8 +649,10 @@ async function applySession(session){
   const{data:{session}}=await sb.auth.getSession();
   sb.auth.onAuthStateChange((_e,s)=>{if((s?.user?.id||null)!==st.uid)applySession(s)});
   await applySession(session);
-  let got=0;const done=()=>{if(++got>=4){st.loaded=true;clearTimeout(tm)}};
+  let got=0;const done=()=>{if(++got>=5){st.loaded=true;clearTimeout(tm)}};
   const bind=(t,key)=>sbdb.collection(t).onSnapshot(s=>{st[key]=s.docs.map(d=>({id:d.id,...d.data()}));if(!st.loaded)done();render()},e=>{st.err='데이터를 불러오지 못했어요: '+(e?.message||'');clearTimeout(tm);render()});
+  const counts=async()=>{try{const{data}=await sb.rpc('club_counts');st.counts=Object.fromEntries((data||[]).map(r=>[r.club,+r.n]));render()}catch(e){}};
+  sbdb.collection('club_members').onSnapshot(s=>{st.members=s.docs.map(d=>d.data());if(!st.loaded)done();counts();render()},e=>{st.err='클럽 회원 정보를 불러오지 못했어요 (supabase.sql을 다시 실행했는지 확인하세요): '+(e?.message||'');clearTimeout(tm);render()});
   bind('players','players');bind('events','events');bind('clubs','clubs');bind('matches','matches');
   setInterval(()=>{if(document.visibilityState==='visible')TABLES.forEach(t=>refresh(t).catch(()=>{}))},30000);
 })();
