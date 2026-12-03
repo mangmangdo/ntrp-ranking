@@ -136,22 +136,36 @@ nav button{position:relative}
 .lvl{display:grid;grid-template-columns:74px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .lvl:last-child{border-bottom:0}
 .lvl>b{font-family:Archivo,sans-serif;font-size:16px;white-space:nowrap}
-.splash{position:fixed;inset:0;z-index:50;background:radial-gradient(120% 80% at 50% 30%,#1b1440 0%,#0a0c1c 60%,#05060f 100%);color:#fff;display:grid;place-items:center;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 24px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(16px,env(safe-area-inset-left,0px))}
+.splash{position:fixed;inset:0;z-index:50;background:radial-gradient(120% 80% at 50% 30%,#1b1440 0%,#0a0c1c 60%,#05060f 100%);color:#fff;display:grid;place-items:center;overflow-x:hidden;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 24px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(16px,env(safe-area-inset-left,0px))}
 .sp-in{width:100%;max-width:440px;text-align:center;display:grid;justify-items:center;gap:22px}
-.sp-logo{width:min(86vw,380px);height:auto;border-radius:28px;background:#fff;padding:12px 16px;box-sizing:border-box;box-shadow:0 0 0 3px #ff5a1f55,0 0 40px #ff5a1f66,0 0 90px #ff2d5533}
-.neon{font-family:"Tilt Neon","Archivo",sans-serif;font-size:clamp(28px,8.4vw,42px);line-height:1.15;margin:0;color:#fff4ec;text-shadow:0 0 4px #fff,0 0 10px #ffb36b,0 0 22px #ff6a1f,0 0 40px #ff3d1f,0 0 70px #ff2d55;animation:flick 3.2s infinite}
-.neon .hot{color:#fff;text-shadow:0 0 4px #fff,0 0 12px #ffe14d,0 0 26px #ffd400,0 0 46px #ff8a00,0 0 80px #ff3d00;animation:flick2 1.9s infinite}
+.sp-logo{width:min(86vw,380px);height:auto;border-radius:28px;background:#fff;padding:12px 16px;box-sizing:border-box}
+.neon{font-family:"Tilt Neon","Archivo",sans-serif;font-size:clamp(18px,6.3vw,40px);white-space:nowrap;line-height:1.15;margin:0;color:#fff4ec;text-shadow:0 0 4px #fff,0 0 10px #ffb36b,0 0 22px #ff6a1f,0 0 40px #ff3d1f,0 0 70px #ff2d55;animation:flick 3.2s infinite}
+.neon .hot{position:relative;display:inline-block}
+.hot .txt{display:inline-block;color:#fff;text-shadow:0 0 4px #fff,0 0 12px #ffe14d,0 0 26px #ffd400,0 0 46px #ff8a00,0 0 80px #ff3d00;opacity:0;animation:hotIn .3s ease-out 1.75s forwards,flick2 1.9s linear 2.3s infinite}
+.hot .ball{position:absolute;left:50%;top:50%;width:1em;height:1em;margin:-.5em 0 0 -.5em;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 35% 30%,#f6ff8a,#d8f03f 48%,#a7c018);box-shadow:0 0 14px #ffd400,0 0 34px #ff6a00;opacity:0;animation:fly 1.15s cubic-bezier(.3,.55,.4,1) .6s forwards,pop .2s ease-in 1.75s forwards}
+.hot .ball::before,.hot .ball::after{content:"";position:absolute;top:-.15em;width:.6em;height:1.3em;border:.07em solid #fffde8;border-radius:50%}
+.hot .ball::before{left:-.38em}
+.hot .ball::after{right:-.38em}
+.neon .hot::after{content:"";position:absolute;left:50%;top:50%;width:1.6em;height:1.6em;margin:-.8em 0 0 -.8em;border-radius:50%;border:.08em solid #ffe14d;box-shadow:0 0 18px #ff8a00;opacity:0;transform:scale(.2);animation:burst .6s ease-out 1.72s forwards;pointer-events:none}
+@keyframes fly{0%{opacity:1;transform:translate(62vw,-46vh) rotate(0) scale(.55)}100%{opacity:1;transform:translate(0,0) rotate(-900deg) scale(1)}}
+@keyframes pop{to{opacity:0;transform:scale(1.6)}}
+@keyframes hotIn{0%{opacity:0;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}
+@keyframes burst{0%{opacity:1;transform:scale(.2)}100%{opacity:0;transform:scale(2.4)}}
 @keyframes flick{0%,18%,22%,25%,53%,57%,100%{opacity:1}20%,24%,55%{opacity:.35;text-shadow:none}}
 @keyframes flick2{0%,40%,44%,70%,100%{opacity:1}42%,72%{opacity:.2;text-shadow:none}}
-.serve{font:inherit;font-family:Archivo,sans-serif;font-weight:800;font-size:22px;letter-spacing:.06em;color:#1b2400;background:#d8f03f;border:0;border-radius:999px;padding:14px 56px;min-height:56px;cursor:pointer;box-shadow:0 0 0 2px #f4ff9a,0 0 18px #d8f03f,0 0 46px #b8e01088;animation:pulse 1.6s ease-in-out infinite}
+.serve{position:relative;overflow:hidden;margin-top:18px;font:inherit;font-family:Archivo,sans-serif;font-weight:800;font-size:22px;letter-spacing:.22em;text-indent:.22em;color:#1b2400;background:#d8f03f;border:0;border-radius:999px;padding:16px 70px;min-height:60px;cursor:pointer;box-shadow:0 0 0 2px #f4ff9a,0 0 18px #d8f03f,0 0 46px #b8e01088;animation:pulse 1.6s ease-in-out infinite}
+.serve::before,.serve::after{content:"";position:absolute;top:-22px;width:56px;height:104px;border:3px solid #fffde8;border-radius:50%;pointer-events:none}
+.serve::before{left:-30px}
+.serve::after{right:-30px}
+.serve span{position:relative;z-index:1}
 .serve:hover{transform:translateY(-1px)}
 .serve:focus-visible{outline:3px solid #fff;outline-offset:4px}
 @keyframes pulse{50%{box-shadow:0 0 0 2px #f4ff9a,0 0 28px #e4ff4f,0 0 70px #c8f020aa}}
-.neonbox{display:grid;gap:8px}
-.neon.ko{font-family:"IBM Plex Sans KR",sans-serif;font-weight:700;font-size:clamp(17px,4.8vw,22px);animation-delay:.7s}
+.neonbox{display:grid;gap:10px;justify-items:center;max-width:100%}
+.ko-line{margin:0;font-size:clamp(15px,4.2vw,19px);font-weight:500;color:#ddd8f2}
 .sp-sub{margin:0;font-size:15px;color:#c9c3e6}
 .sp-disc{margin:6px 0 0;font-size:12px;color:#8a85a8;max-width:360px}
-@media (prefers-reduced-motion:reduce){.neon,.neon .hot,.serve{animation:none}}
+@media (prefers-reduced-motion:reduce){.neon,.hot .txt,.serve,.neon .hot::after{animation:none}.hot .txt{opacity:1}.hot .ball{display:none}}
 details summary{cursor:pointer;color:var(--mute);font-size:14px}
 @media (max-width:520px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.rank .pt{min-width:40px}.set{grid-template-columns:56px minmax(0,1fr) 14px minmax(0,1fr) 36px}}
@@ -162,8 +176,8 @@ details summary{cursor:pointer;color:var(--mute);font-size:14px}
 <body>
 <div id="splash" class="splash" role="dialog" aria-label="시작 화면"><div class="sp-in">
 <img src="logo.jpg" alt="KIMCHI RATING" class="sp-logo" width="720" height="572">
-<div class="neonbox"><p class="neon">How <span class="hot">HOT</span> is your Tennis?</p><p class="neon ko">당신의 테니스는 얼마나 매운가요?</p></div>
-<button class="serve" id="serve" type="button">Serve</button>
+<div class="neonbox"><p class="neon">How <span class="hot"><span class="ball" aria-hidden="true"></span><span class="txt">HOT</span></span> is your Tennis?</p><p class="ko-line">당신의 테니스는 얼마나 매운가요?</p></div>
+<button class="serve" id="serve" type="button"><span>Serve</span></button>
 <p class="sp-sub">김치 Rating 단/복식 랭킹전</p>
 <p class="sp-disc">본 수치는 USTA 공식 NTRP 레이팅이 아니며 자체 참고 기준입니다.</p>
 </div></div>
@@ -754,8 +768,7 @@ document.addEventListener('submit',async e=>{
 // ---- boot (Supabase)
 const CFG=window.APP_CONFIG||{};
 const splash=document.getElementById('splash');
-const hideSplash=()=>{if(splash)splash.hidden=true;try{sessionStorage.setItem('served','1')}catch(e){}};
-try{if(sessionStorage.getItem('served'))splash.hidden=true}catch(e){}
+const hideSplash=()=>{if(splash)splash.hidden=true};
 document.getElementById('serve')?.addEventListener('click',()=>{hideSplash();st.tab='home';st.player=null;st.club=null;st.ev=null;st.meet=null;scrollTo(0,0);render();setTimeout(()=>document.getElementById('l-email')?.focus(),50)});
 const TABLES=['players','matches','clubs','events','club_members'];
 let sb=null;const cache={},subs={};
@@ -771,7 +784,7 @@ const sbdb={collection:t=>({
 async function signIn(email){const{error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error}
 async function signOut(){await sb.auth.signOut();location.reload()}
 async function applySession(session){
-  st.uid=session?.user?.id||null;if(st.uid&&splash)splash.hidden=true;st.email=session?.user?.email||'';st.canWrite=!!st.uid;st.owner=false;
+  st.uid=session?.user?.id||null;st.email=session?.user?.email||'';st.canWrite=!!st.uid;st.owner=false;
   if(st.uid){const{data}=await sb.rpc('is_admin');st.owner=!!data}
   TABLES.forEach(t=>{if(cache[t])refresh(t).catch(()=>{})});
   render();
