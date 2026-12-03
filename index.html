@@ -254,8 +254,8 @@ const DEMO=(()=>{let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647;
   matches.push({id:'dd'+k,kind:'D',a:ids.slice(0,2),b:ids.slice(2),sets:[rnd()<.5?[6,lo]:[lo,6]],fmt:'1',playedOn:new Date(t0+(k+1)*8*DAY).toISOString().slice(0,10),createdAt:t0+(k+1)*8*DAY,status:'confirmed',by:ids[0]});}
  const clubs=[{id:'dc1',name:'탑테니스',region:'송파구',createdAt:t0},{id:'dc2',name:'에이스',region:'강남구',createdAt:t0}];
  const dsel=players.map(p=>p.id),A=dsel.filter((_,i)=>i%2),B=dsel.filter((_,i)=>!(i%2));
- const evp=A.slice(0,5).map((a,i)=>{const pa=players.find(p=>p.id===a),pb=players.find(p=>p.id===B[i]);const lo=Math.floor(rnd()*5);return{a:[a],b:[B[i]],na:pa.startNtrp,nb:pb.startNtrp,sets:i<4?[[[6,lo],[3,6],[2,6],[6,4]][i]]:null}});
- const events=[{id:'de1',name:'탑테니스 vs 에이스 12월 교류전',date:new Date().toISOString().slice(0,10),clubA:'dc1',clubB:'dc2',kind:'S',fmt:'1',mode:'auto',pairs:evp,createdAt:Date.now()}];
+ const evp=A.slice(0,5).map((a,i)=>{const pa=players.find(p=>p.id===a),pb=players.find(p=>p.id===B[i]);const lo=Math.floor(rnd()*5);return{kind:'S',a:[a],b:[B[i]],na:pa.startNtrp,nb:pb.startNtrp,sets:i<4?[[[6,lo],[3,6],[2,6],[6,4]][i]]:null}});
+ const events=[{id:'de1',name:'탑테니스 vs 에이스 12월 교류전',date:new Date().toISOString().slice(0,10),clubA:'dc1',clubB:'dc2',kind:'S',cnt:{S:5,D:2},fmt:'1',mode:'auto',pairs:[...evp,{kind:'D',a:['d2','d4'],b:['d1','d3'],na:3.25,nb:3.25,sets:[[6,3]]},{kind:'D',a:['d6','d8'],b:['d5','d7'],na:3.5,nb:3.25,sets:null}],createdAt:Date.now()}];
  return{players,matches,clubs,events};})();
 
 // ---- views
@@ -387,6 +387,10 @@ const HC_PER=4,HC_MAX=6;
 const hcpOf=(na,nb)=>Math.min(HC_MAX,Math.round(Math.abs(na-nb)*HC_PER));
 const parseSets=t=>(String(t||'').match(/\d+\s*[-:]\s*\d+/g)||[]).map(x=>x.split(/[-:]/).map(v=>parseInt(v,10)));
 const canEditEv=e=>!st.demo&&(st.owner||e.createdBy===st.uid);
+const pKind=(e,p)=>p.kind||e.kind||'S';
+const KN={S:'단식',D:'복식'};
+function evCnt(e){if(e.cnt)return{S:+e.cnt.S||0,D:+e.cnt.D||0};const c={S:0,D:0};c[e.kind||'S']=(e.pairs||[]).length;return c}
+function evKindText(e){const c=evCnt(e),pr=e.pairs||[];return['S','D'].filter(k=>c[k]||pr.some(p=>pKind(e,p)===k)).map(k=>KN[k]+' '+c[k]+'경기').join(' + ')||'경기 수 미정'}
 function evScore(e){
   const cl={A:{g:0,n:0,gw:0},B:{g:0,n:0,gw:0}},pl={},net=[];
   const add=(id,side)=>pl[id]||(pl[id]={id,side,w:0,l:0,gd:0,nw:0,ngd:0,n:0});
@@ -398,54 +402,58 @@ function evScore(e){
     for(const id of p.b){const r=add(id,'B');r.n++;winA?r.l++:r.w++;r.gd+=gb-ga;r.nw+=1-netA;r.ngd+=xb-xa}});
   return{cl,pl:Object.values(pl),net};
 }
-function autoPairs(e,A,B){
-  const K=e.kind,by=ids=>ids.filter(id=>C.P[id]).sort((x,y)=>C.P[y][K].ntrp-C.P[x][K].ntrp);
-  const avgN=ids=>ids.reduce((s,id)=>s+C.P[id][K].ntrp,0)/ids.length;
-  let a=by(A),b=by(B);
-  if(!e.clubB){const all=by([...new Set([...A,...B])]);a=[];b=[];const unit=K==='D'?2:1;
-    for(let i=0;i+2*unit<=all.length;i+=2*unit){a.push(...all.slice(i,i+unit));b.push(...all.slice(i+unit,i+2*unit))}}
-  const unit=K==='D'?2:1,ta=[],tb=[];
-  for(let i=0;i+unit<=a.length;i+=unit)ta.push(a.slice(i,i+unit));
-  for(let i=0;i+unit<=b.length;i+=unit)tb.push(b.slice(i,i+unit));
-  const n=Math.min(ta.length,tb.length),out=[];
-  for(let i=0;i<n;i++)out.push({a:ta[i],b:tb[i],na:r2(avgN(ta[i])),nb:r2(avgN(tb[i])),sets:null});
+function pairsFor(e,K,A,B,limit){
+  if(!limit)return[];
+  const by=ids=>[...new Set(ids)].filter(id=>C.P[id]).sort((x,y)=>C.P[y][K].ntrp-C.P[x][K].ntrp);
+  const avgN=ids=>r2(ids.reduce((s,id)=>s+C.P[id][K].ntrp,0)/ids.length);
+  const mk=(a,b)=>({kind:K,a,b,na:avgN(a),nb:avgN(b),sets:null});
+  const out=[];
+  if(!e.clubB){const all=by([...A,...B]),g=K==='D'?4:2;
+    for(let i=0;i+g<=all.length&&out.length<limit;i+=g){const q=all.slice(i,i+g);out.push(K==='D'?mk([q[0],q[3]],[q[1],q[2]]):mk([q[0]],[q[1]]))}
+    return out}
+  const u=K==='D'?2:1,a=by(A),b=by(B);
+  for(let i=0;i+u<=a.length&&i+u<=b.length&&out.length<limit;i+=u)out.push(mk(a.slice(i,i+u),b.slice(i,i+u)));
   return out;
 }
 function vEvents(){
-  hero(`<h1>교류전</h1><p class="sub">클럽끼리, 또는 한 클럽 안에서 대진을 짜고 결과를 넣어요. 실제 결과 순위와 NTRP 핸디를 적용한 순위를 함께 보여줘요.</p>`);
+  hero(`<h1>교류전</h1><p class="sub">클럽끼리, 또는 한 클럽 안에서 단식과 복식 경기 수를 정해 대진을 짜고 결과를 넣어요. 실제 결과 순위와 NTRP 핸디를 적용한 순위를 함께 보여줘요.</p>`);
   const evs=data().events.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const cs=data().clubs,me=myId();
-  return demoBar()+`<h2>교류전 목록</h2><div class="card">${evs.length?evs.map(e=>{const s=evScore(e);return `<div class="clubrow" data-ev="${esc(e.id)}"><div><b>${esc(e.name)}</b><div class="small mute">${esc(e.date)} · ${esc(clubName(e.clubA))}${e.clubB?' vs '+esc(clubName(e.clubB)):' 클럽 안'} · ${e.kind==='D'?'복식':'단식'} · ${(e.pairs||[]).filter(p=>p.sets).length}/${(e.pairs||[]).length}경기</div></div><span class="num"><b>${s.cl.A.g}:${s.cl.B.g}</b></span></div>`}).join(''):'<div class="empty">아직 교류전이 없어요.</div>'}</div>
+  return demoBar()+`<h2>교류전 목록</h2><div class="card">${evs.length?evs.map(e=>{const s=evScore(e);return `<div class="clubrow" data-ev="${esc(e.id)}"><div><b>${esc(e.name)}</b><div class="small mute">${esc(e.date)} · ${esc(clubName(e.clubA))}${e.clubB?' vs '+esc(clubName(e.clubB)):' 클럽 안'} · ${esc(evKindText(e))} · ${(e.pairs||[]).filter(p=>p.sets).length}/${(e.pairs||[]).length} 완료</div></div><span class="num"><b>${s.cl.A.g}:${s.cl.B.g}</b></span></div>`}).join(''):'<div class="empty">아직 교류전이 없어요.</div>'}</div>
   ${(me||st.owner)&&cs.length?`<h2>교류전 만들기</h2><form id="newev" class="card"><label for="e-name">이름</label><input id="e-name" maxlength="30" required placeholder="예: 탑테니스 vs 에이스 12월 교류전">
   <div class="row" style="gap:10px"><div style="flex:1"><label for="e-a">클럽 A</label><select id="e-a">${cs.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></div><div style="flex:1"><label for="e-b">클럽 B</label><select id="e-b"><option value="">(같은 클럽 안)</option>${cs.map((c,i)=>`<option value="${esc(c.id)}"${i===1?' selected':''}>${esc(c.name)}</option>`).join('')}</select></div></div>
-  <div class="row" style="gap:10px"><div style="flex:1"><label for="e-kind">종목</label><select id="e-kind"><option value="S">단식</option><option value="D">복식</option></select></div><div style="flex:1"><label for="e-fmt">경기 형식</label><select id="e-fmt">${Object.entries(FMT).map(([k,v])=>`<option value="${k}">${v.t}</option>`).join('')}</select></div></div>
-  <div class="row" style="gap:10px"><div style="flex:1"><label for="e-mode">대진 방식</label><select id="e-mode"><option value="auto">자동 (NTRP 순으로 맞춤)</option><option value="manual">수동 (직접 지정)</option></select></div><div style="flex:1"><label for="e-date">날짜</label><input type="date" id="e-date" value="${esc(st.form.date)}"></div></div>
+  <div class="row" style="gap:10px"><div style="flex:1"><label for="e-ns">단식 경기 수</label><input id="e-ns" type="number" inputmode="numeric" min="0" max="30" value="3"></div><div style="flex:1"><label for="e-nd">복식 경기 수</label><input id="e-nd" type="number" inputmode="numeric" min="0" max="30" value="2"></div></div>
+  <div class="row" style="gap:10px"><div style="flex:1"><label for="e-fmt">경기 형식</label><select id="e-fmt">${Object.entries(FMT).map(([k,v])=>`<option value="${k}">${v.t}</option>`).join('')}</select></div><div style="flex:1"><label for="e-date">날짜</label><input type="date" id="e-date" value="${esc(st.form.date)}"></div></div>
+  <label for="e-mode">대진 방식</label><select id="e-mode"><option value="auto">자동 (NTRP 순으로 맞춤, 고친 뒤 추가도 가능)</option><option value="manual">수동 (직접 지정)</option></select>
   <button class="btn" type="submit" style="width:100%;margin-top:12px">만들기</button></form>`:cs.length?'':'<div class="note">교류전을 만들려면 먼저 클럽 탭에서 클럽을 만들어 주세요.</div>'}
-  <h2>핸디 계산 방식</h2><div class="card small"><p>골프 핸디처럼, NTRP가 낮은 쪽에 게임을 얹어 줘요. NTRP 0.25 차이마다 1게임, 최대 ${HC_MAX}게임이에요. 0.5 차이면 2게임을 받고 시작하는 셈이에요.</p><p>예: 3.0이 4.0에게 3-6으로 지면 실제는 패, 핸디 4게임을 더하면 7-6으로 핸디 승이에요. 무승부는 0.5승으로 쳐요.</p><p>NTRP는 대진을 짠 시점 값으로 고정해요. 교류전 경기도 NTRP 계산과 랭킹 포인트에 반영돼요.</p></div>`;
+  <h2>핸디 계산 방식</h2><div class="card small"><p>골프 핸디처럼, NTRP가 낮은 쪽에 게임을 얹어 줘요. NTRP 0.25 차이마다 1게임, 최대 ${HC_MAX}게임이에요. 0.5 차이면 2게임을 받고 시작하는 셈이에요. 복식은 두 사람 평균으로 비교해요.</p><p>예: 3.0이 4.0에게 3-6으로 지면 실제는 패, 핸디 4게임을 더하면 7-6으로 핸디 승이에요. 무승부는 0.5승으로 쳐요.</p><p>NTRP는 대진을 짠 시점 값으로 고정해요. 교류전 경기도 NTRP 계산과 랭킹 포인트에 반영돼요.</p></div>`;
 }
 function vEvent(eid){
   const e=data().events.find(x=>x.id===eid);if(!e){hero(`<button class="back" data-act="eback">← 교류전 목록</button><h1>불러오는 중…</h1>`);return ''}
-  const K=e.kind,ed=canEditEv(e),pairs=e.pairs||[],s=evScore(e),nA=clubName(e.clubA),nB=e.clubB?clubName(e.clubB):nA;
+  const ed=canEditEv(e),pairs=e.pairs||[],s=evScore(e),nA=clubName(e.clubA),nB=e.clubB?clubName(e.clubB):nA,cnt=evCnt(e);
   const lab=side=>e.clubB?(side==='A'?nA:nB):(side==='A'?'A조':'B조');
-  hero(`<button class="back" data-act="eback">← 교류전 목록</button><h1>${esc(e.name)}</h1><p class="sub">${esc(e.date)} · ${K==='D'?'복식':'단식'} · ${esc((FMT[e.fmt]||FMT['1']).t)} · ${e.mode==='auto'?'자동 대진':'수동 대진'}</p>
+  const made=k=>pairs.filter(p=>pKind(e,p)===k).length;
+  hero(`<button class="back" data-act="eback">← 교류전 목록</button><h1>${esc(e.name)}</h1><p class="sub">${esc(e.date)} · ${esc(evKindText(e))} · ${esc((FMT[e.fmt]||FMT['1']).t)} · ${e.mode==='auto'?'자동 대진':'수동 대진'}</p>
    <div class="hero-row" style="margin-top:10px;gap:20px"><div><div class="small">실제 결과</div><div class="big" style="font-size:clamp(44px,13vw,64px)">${s.cl.A.g}:${s.cl.B.g}</div></div><div><div class="small">핸디 적용</div><div class="big" style="font-size:clamp(44px,13vw,64px);color:#fff">${s.cl.A.n}:${s.cl.B.n}</div></div></div><p class="sub">${esc(lab('A'))} vs ${esc(lab('B'))}</p>`);
-  const memOf=c=>Object.values(C.P).filter(p=>(p.clubs||[]).includes(c)).sort((a,b)=>b[K].ntrp-a[K].ntrp);
+  const memOf=c=>Object.values(C.P).filter(p=>(p.clubs||[]).includes(c)).sort((a,b)=>b.S.ntrp-a.S.ntrp);
   const poolA=memOf(e.clubA),poolB=e.clubB?memOf(e.clubB):poolA;
   let h=demoBar();
-  if(ed&&!pairs.some(p=>p.sets)){
+  if(ed){
     const sel=st.evSel||(st.evSel={A:new Set(),B:new Set()});
-    const box=(side,pool)=>pool.map(p=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0"><input type="checkbox" data-evp="${side}:${esc(p.id)}" ${sel[side].has(p.id)?'checked':''} style="width:20px;min-height:20px"> ${esc(p.nick)} <span class="mute num">${f2(p[K].ntrp)}</span></label>`).join('')||'<p class="small mute">회원이 없어요</p>';
-    if(e.mode==='auto')h+=`<h2>참가자 고르기</h2><div class="card">${e.clubB?`<div class="row" style="align-items:flex-start;gap:14px"><div style="flex:1"><b>${esc(nA)}</b>${box('A',poolA)}</div><div style="flex:1"><b>${esc(nB)}</b>${box('B',poolB)}</div></div>`:box('A',poolA)}<button class="btn" data-act="autopair" data-id="${esc(eid)}" style="width:100%;margin-top:10px">${pairs.length?'대진 다시 짜기':'자동 대진 짜기'}</button><p class="small mute">NTRP 높은 순으로 ${e.clubB?'1번끼리, 2번끼리':'이웃한 사람끼리'} 붙여요.${K==='D'?' 복식은 같은 클럽 안에서 NTRP 이웃끼리 한 팀이 돼요.':''}</p></div>`;
-    else{const n=K==='D'?2:1,opt=(pool,k)=>`<select id="mp-${k}" aria-label="선수"><option value="">선택</option>${pool.map(p=>`<option value="${esc(p.id)}">${esc(p.nick)} (${f2(p[K].ntrp)})</option>`).join('')}</select>`;
-      h+=`<h2>대진 추가</h2><div class="card"><b>${esc(lab('A'))}</b>${[...Array(n)].map((_,i)=>opt(poolA,'a'+i)).join('')}<b style="display:block;margin-top:8px">${esc(lab('B'))}</b>${[...Array(n)].map((_,i)=>opt(poolB,'b'+i)).join('')}<button class="btn" data-act="addpair" data-id="${esc(eid)}" style="width:100%;margin-top:10px">대진 추가</button></div>`}
+    const box=(side,pool)=>pool.map(p=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0"><input type="checkbox" data-evp="${side}:${esc(p.id)}" ${sel[side].has(p.id)?'checked':''} style="width:20px;min-height:20px"> ${esc(p.nick)} <span class="mute num small">단 ${f2(p.S.ntrp)} · 복 ${f2(p.D.ntrp)}</span></label>`).join('')||'<p class="small mute">회원이 없어요</p>';
+    if(e.mode==='auto'&&!pairs.some(p=>p.sets))h+=`<h2>참가자 고르기</h2><div class="card">${e.clubB?`<div class="row" style="align-items:flex-start;gap:14px"><div style="flex:1"><b>${esc(nA)}</b>${box('A',poolA)}</div><div style="flex:1"><b>${esc(nB)}</b>${box('B',poolB)}</div></div>`:box('A',poolA)}<button class="btn" data-act="autopair" data-id="${esc(eid)}" style="width:100%;margin-top:10px">${pairs.length?'대진 다시 짜기':'자동 대진 짜기'} (단식 ${cnt.S} · 복식 ${cnt.D})</button><p class="small mute">단식은 단식 NTRP, 복식은 복식 NTRP가 높은 순으로 ${e.clubB?'같은 순위끼리 붙이고, 복식 팀은 클럽 안에서 1·2위, 3·4위가 한 팀이 돼요':'이웃한 사람끼리 붙이고, 복식은 4명씩 묶어 1·4위 대 2·3위로 짜요'}. 한 사람이 단식과 복식에 모두 나갈 수 있어요.</p></div>`;
+    const mk=st.mpKind||(cnt.S>made('S')||!cnt.D?'S':'D'),n=mk==='D'?2:1,opt=(pool,k)=>`<select id="mp-${k}" aria-label="선수"><option value="">선택</option>${pool.slice().sort((a,b)=>b[mk].ntrp-a[mk].ntrp).map(p=>`<option value="${esc(p.id)}">${esc(p.nick)} (${f2(p[mk].ntrp)})</option>`).join('')}</select>`;
+    h+=`<h2>${e.mode==='auto'?'대진 직접 추가':'대진 추가'}</h2><div class="card"><div class="seg" style="margin-bottom:8px"><button data-act="mpkind" data-id="S" class="${mk==='S'?'on':''}">단식 (${made('S')}/${cnt.S})</button><button data-act="mpkind" data-id="D" class="${mk==='D'?'on':''}">복식 (${made('D')}/${cnt.D})</button></div><b>${esc(lab('A'))}</b>${[...Array(n)].map((_,i)=>opt(poolA,'a'+i)).join('')}<b style="display:block;margin-top:8px">${esc(lab('B'))}</b>${[...Array(n)].map((_,i)=>opt(poolB,'b'+i)).join('')}<button class="btn" data-act="addpair" data-id="${esc(eid)}" data-k="${mk}" style="width:100%;margin-top:10px">${KN[mk]} 대진 추가</button></div>`;
   }
-  h+=`<h2>대진과 결과 (${pairs.filter(p=>p.sets).length}/${pairs.length})</h2>${pairs.length?pairs.map((p,i)=>{const h_=hcpOf(p.na,p.nb),weak=p.na<p.nb?'A':p.nb<p.na?'B':'';
-    const res=p.sets?(()=>{const{winA}=tally(p.sets);return `<div class="row small" style="margin-top:6px"><span>실제 <b class="num">${esc(p.sets.map(x=>x.join('-')).join(' '))}</b> · ${winA?'A':'B'} 승</span><span>핸디 <b class="num">${s.net[i][0]}-${s.net[i][1]}</b> · ${s.net[i][0]===s.net[i][1]?'무':s.net[i][0]>s.net[i][1]?'A 승':'B 승'}</span></div>`})():(ed?`<div class="row" style="gap:8px;margin-top:8px"><input data-evs="${i}" placeholder="${e.fmt==='3'?'6-4 3-6 10-8':e.fmt==='P'?'8-5':'6-4'}" aria-label="${i+1}경기 스코어 (A 기준)" style="font-family:Archivo;font-weight:700"><button class="btn" data-act="evres" data-id="${esc(eid)}" data-i="${i}">저장</button></div>`:'<div class="small mute" style="margin-top:6px">결과 대기</div>');
-    return `<div class="card ${p.sets?'':'pend'}"><div class="row"><div><span class="mute small">A</span> <b>${esc(teamName(p.a))}</b> <span class="num mute">${p.na.toFixed(2)}</span><br><span class="mute small">B</span> <b>${esc(teamName(p.b))}</b> <span class="num mute">${p.nb.toFixed(2)}</span></div><div style="text-align:right"><span class="chip lv">핸디 ${weak?weak+' +'+h_+'게임':'없음'}</span>${ed&&!p.sets?`<br><button class="x" data-act="delpair" data-id="${esc(eid)}" data-i="${i}" aria-label="대진 삭제">×</button>`:''}</div></div>${res}</div>`}).join(''):'<div class="card empty">아직 대진이 없어요.</div>'}`;
+  const card=(p,i)=>{const h_=hcpOf(p.na,p.nb),weak=p.na<p.nb?'A':p.nb<p.na?'B':'';
+    const res=p.sets?(()=>{const{winA}=tally(p.sets);return `<div class="row small" style="margin-top:6px"><span>실제 <b class="num">${esc(p.sets.map(x=>x.join('-')).join(' '))}</b> · ${winA?'A':'B'} 승</span><span>핸디 <b class="num">${s.net[i][0]}-${s.net[i][1]}</b> · ${s.net[i][0]===s.net[i][1]?'무':s.net[i][0]>s.net[i][1]?'A 승':'B 승'}</span></div>`})():(ed?`<div class="row" style="gap:8px;margin-top:8px"><input data-evs="${i}" placeholder="${e.fmt==='3'?'6-4 3-6 10-8':e.fmt==='P'?'8-5':'6-4'}" aria-label="${i+1}번 경기 스코어 (A 기준)" style="font-family:Archivo;font-weight:700"><button class="btn" data-act="evres" data-id="${esc(eid)}" data-i="${i}">저장</button></div>`:'<div class="small mute" style="margin-top:6px">결과 대기</div>');
+    return `<div class="card ${p.sets?'':'pend'}"><div class="row"><div><span class="mute small">A</span> <b>${esc(teamName(p.a))}</b> <span class="num mute">${p.na.toFixed(2)}</span><br><span class="mute small">B</span> <b>${esc(teamName(p.b))}</b> <span class="num mute">${p.nb.toFixed(2)}</span></div><div style="text-align:right"><span class="chip lv">핸디 ${weak?weak+' +'+h_+'게임':'없음'}</span>${ed&&!p.sets?`<br><button class="x" data-act="delpair" data-id="${esc(eid)}" data-i="${i}" aria-label="대진 삭제">×</button>`:''}</div></div>${res}</div>`};
+  for(const k of['S','D']){const idx=pairs.map((p,i)=>[p,i]).filter(([p])=>pKind(e,p)===k);if(!idx.length&&!cnt[k])continue;
+    h+=`<h2>${KN[k]} (${idx.filter(([p])=>p.sets).length}/${Math.max(cnt[k],idx.length)} 완료)</h2>${idx.length?idx.map(([p,i])=>card(p,i)).join(''):'<div class="card empty">아직 대진이 없어요.</div>'}`}
   if(s.pl.length){const so=st.evSort||'net',rows=s.pl.slice().sort((x,y)=>so==='net'?(y.nw-x.nw)||(y.ngd-x.ngd):(y.w-x.w)||(y.gd-x.gd));
-    h+=`<h2>개인 순위</h2><div class="seg"><button data-act="evsort" data-id="gross" class="${so==='gross'?'on':''}">실제 결과</button><button data-act="evsort" data-id="net" class="${so==='net'?'on':''}">핸디 적용</button></div>
+    h+=`<h2>개인 순위 (단식·복식 합산)</h2><div class="seg"><button data-act="evsort" data-id="gross" class="${so==='gross'?'on':''}">실제 결과</button><button data-act="evsort" data-id="net" class="${so==='net'?'on':''}">핸디 적용</button></div>
     <div class="rhead"><span>#</span><span>선수</span><span>${so==='net'?'핸디승':'승-패'}</span><span>${so==='net'?'핸디득실':'득실'}</span></div>
-    ${rows.map((r,i)=>`<div class="rank" data-player="${esc(r.id)}"><div class="pos">${i+1}</div><div class="who"><b>${esc(nick(r.id))}</b><span>${esc(lab(r.side))}</span></div><div class="n" style="font-size:17px">${so==='net'?r.nw:r.w+'-'+r.l}</div><div class="pt">${so==='net'?(r.ngd>0?'+':'')+r.ngd:(r.gd>0?'+':'')+r.gd}</div></div>`).join('')}`}
+    ${rows.map((r,i)=>`<div class="rank" data-player="${esc(r.id)}"><div class="pos">${i+1}</div><div class="who"><b>${esc(nick(r.id))}</b><span>${esc(lab(r.side))} · ${r.n}경기</span></div><div class="n" style="font-size:17px">${so==='net'?r.nw:r.w+'-'+r.l}</div><div class="pt">${so==='net'?(r.ngd>0?'+':'')+r.ngd:(r.gd>0?'+':'')+r.gd}</div></div>`).join('')}`}
   if(ed)h+=`<div class="btns" style="margin-top:18px"><button class="btn warn" data-act="delev" data-id="${esc(eid)}">교류전 삭제</button></div>`;
   return h;
 }
@@ -522,7 +530,7 @@ async function write(fn,ok){if(st.demo){toast('예시 모드에서는 저장되�
 const matchDoc=id=>st.db.collection('matches').doc(id);
 const findM=id=>data().matches.find(m=>m.id===id);
 const findE=id=>data().events.find(e=>e.id===id);
-const stripP=q=>({a:q.a,b:q.b,na:q.na,nb:q.nb,sets:q.sets||null,...(q.mid?{mid:q.mid}:{})});
+const stripP=(q,e)=>({kind:pKind(e||{},q),a:q.a,b:q.b,na:q.na,nb:q.nb,sets:q.sets||null,...(q.mid?{mid:q.mid}:{})});
 
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab],[data-go],[data-act],[data-rk],[data-player],[data-fk],[data-club],[data-ev]');if(!t)return;
@@ -537,16 +545,17 @@ document.addEventListener('click',async e=>{
   if(a==='logout'){return signOut()}
   if(a==='eback'){st.ev=null;return render()}
   if(a==='evsort'){st.evSort=id;return render()}
-  if(a==='autopair'){const e=findE(id),sel=st.evSel||{A:new Set(),B:new Set()};const pr=autoPairs(e,[...sel.A],[...(e.clubB?sel.B:sel.A)]);if(!pr.length)return toast('대진을 짤 참가자가 부족해요');await write(()=>st.db.collection('events').doc(id).update({pairs:pr}),pr.length+'개 대진을 짰어요');return}
-  if(a==='addpair'){const e=findE(id),K=e.kind,n=K==='D'?2:1,g=k=>document.getElementById('mp-'+k)?.value;const A=[...Array(n)].map((_,i)=>g('a'+i)),B=[...Array(n)].map((_,i)=>g('b'+i));
-    if([...A,...B].some(x=>!x))return toast('선수를 모두 고르세요');if(new Set([...A,...B]).size!==2*n)return toast('같은 선수를 두 번 고를 수 없어요');
+  if(a==='autopair'){const e=findE(id),sel=st.evSel||{A:new Set(),B:new Set()};const A=[...sel.A],B=[...(e.clubB?sel.B:sel.A)].filter(x=>!e.clubB||!sel.A.has(x)),c=evCnt(e);const pr=[...pairsFor(e,'S',A,B,c.S),...pairsFor(e,'D',A,B,c.D)];if(!pr.length)return toast('대진을 짤 참가자가 부족해요');const ns=pr.filter(p=>p.kind==='S').length,nd=pr.length-ns;await write(()=>st.db.collection('events').doc(id).update({pairs:pr}),`단식 ${ns}경기, 복식 ${nd}경기 대진을 짰어요`+(ns<c.S||nd<c.D?' (참가자가 모자라 일부만)':''));return}
+  if(a==='mpkind'){st.mpKind=id;return render()}
+  if(a==='addpair'){const e=findE(id),K=t.dataset.k||'S',n=K==='D'?2:1,g=k=>document.getElementById('mp-'+k)?.value;const A=[...Array(n)].map((_,i)=>g('a'+i)),B=[...Array(n)].map((_,i)=>g('b'+i));
+    if([...A,...B].some(x=>!x))return toast('선수를 모두 고르세요');const onA=new Set((e.pairs||[]).flatMap(q=>q.a)),onB=new Set((e.pairs||[]).flatMap(q=>q.b));if(A.some(x=>onB.has(x))||B.some(x=>onA.has(x)))return toast('이미 반대편으로 나온 선수예요');if(new Set([...A,...B]).size!==2*n)return toast('같은 선수를 두 번 고를 수 없어요');
     const av=ids=>r2(ids.reduce((s,x)=>s+C.P[x][K].ntrp,0)/ids.length);
-    await write(()=>st.db.collection('events').doc(id).update({pairs:[...(e.pairs||[]).map(stripP),{a:A,b:B,na:av(A),nb:av(B),sets:null}]}),'대진을 추가했어요');return}
-  if(a==='delpair'){const e=findE(id);await write(()=>st.db.collection('events').doc(id).update({pairs:e.pairs.filter((_,i)=>i!==+t.dataset.i).map(stripP)}),'대진을 지웠어요');return}
+    await write(()=>st.db.collection('events').doc(id).update({pairs:[...(e.pairs||[]).map(q=>stripP(q,e)),{kind:K,a:A,b:B,na:av(A),nb:av(B),sets:null}]}),'대진을 추가했어요');return}
+  if(a==='delpair'){const e=findE(id);await write(()=>st.db.collection('events').doc(id).update({pairs:e.pairs.filter((_,i)=>i!==+t.dataset.i).map(q=>stripP(q,e))}),'대진을 지웠어요');return}
   if(a==='evres'){const e=findE(id),i=+t.dataset.i,inp=document.querySelector(`[data-evs="${i}"]`),sets=parseSets(inp?.value);const v=validSets(sets,e.fmt);if(v)return toast(v);
     const p=e.pairs[i],mid='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    await write(async()=>{await matchDoc(mid).set({kind:e.kind,a:p.a,b:p.b,sets,fmt:e.fmt,playedOn:e.date,createdAt:Date.now(),by:st.uid,status:'confirmed',confirmedBy:st.uid,confirmedAt:Date.now(),eventId:id});
-      await st.db.collection('events').doc(id).update({pairs:e.pairs.map((q,k)=>k===i?{...stripP(q),sets,mid}:stripP(q))})},'결과를 저장했어요');return}
+    await write(async()=>{await matchDoc(mid).set({kind:pKind(e,p),a:p.a,b:p.b,sets,fmt:e.fmt,playedOn:e.date,createdAt:Date.now(),by:st.uid,status:'confirmed',confirmedBy:st.uid,confirmedAt:Date.now(),eventId:id});
+      await st.db.collection('events').doc(id).update({pairs:e.pairs.map((q,k)=>k===i?{...stripP(q,e),sets,mid}:stripP(q,e))})},'결과를 저장했어요');return}
   if(a==='delev'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 삭제? (경기 기록은 남아요)';return}await write(()=>st.db.collection('events').doc(id).delete(),'삭제했어요');st.ev=null;render();return}
 
   if(a==='cback'){st.club=null;return render()}
@@ -584,9 +593,9 @@ document.addEventListener('submit',async e=>{
   if(f.id==='newclub'){const name=$('#c-name').value.trim();if(!name)return;if(data().clubs.some(c=>c.name===name))return toast('이미 있는 클럽 이름이에요');const me=myId();if(!me&&!st.owner)return toast('먼저 가입하세요');
    const cid='c_'+Math.random().toString(36).slice(2,10);
    const ok=await write(async()=>{await st.db.collection('clubs').doc(cid).set({name,region:$('#c-reg').value,createdBy:st.uid,createdAt:Date.now()});if(me)await st.db.collection('players').doc(me).update({clubs:[...(C.P[me].clubs||[]),cid]})},name+' 클럽을 만들었어요');if(ok){st.club=cid;render()}return}
-  if(f.id==='newev'){const name=$('#e-name').value.trim();if(!name)return;const A=$('#e-a').value,B=$('#e-b').value;if(A===B)return toast('서로 다른 두 클럽을 고르거나 "같은 클럽 안"을 고르세요');
+  if(f.id==='newev'){const name=$('#e-name').value.trim();if(!name)return;if(!((parseInt($('#e-ns').value,10)||0)+(parseInt($('#e-nd').value,10)||0)))return toast('단식이나 복식 경기 수를 1 이상 넣으세요');const A=$('#e-a').value,B=$('#e-b').value;if(A===B)return toast('서로 다른 두 클럽을 고르거나 "같은 클럽 안"을 고르세요');
    const eid='e_'+Math.random().toString(36).slice(2,10);
-   const ok=await write(()=>st.db.collection('events').doc(eid).set({name,clubA:A,clubB:B,kind:$('#e-kind').value,fmt:$('#e-fmt').value,mode:$('#e-mode').value,date:$('#e-date').value,pairs:[],createdBy:st.uid,createdAt:Date.now()}),'교류전을 만들었어요');if(ok){st.ev=eid;st.evSel=null;render()}return}
+   const ok=await write(()=>st.db.collection('events').doc(eid).set({name,clubA:A,clubB:B,cnt:{S:Math.max(0,Math.min(30,parseInt($('#e-ns').value,10)||0)),D:Math.max(0,Math.min(30,parseInt($('#e-nd').value,10)||0))},kind:(parseInt($('#e-ns').value,10)||0)?'S':'D',fmt:$('#e-fmt').value,mode:$('#e-mode').value,date:$('#e-date').value,pairs:[],createdBy:st.uid,createdAt:Date.now()}),'교류전을 만들었어요');if(ok){st.ev=eid;st.evSel=null;render()}return}
   if(f.id==='prof'){const me=myId(),nick=$('#p-nick').value.trim();if(!nick)return;if(Object.values(C.P).some(p=>p.nick===nick&&p.id!==me))return toast('이미 쓰는 닉네임이에요');
    await write(()=>st.db.collection('players').doc(me).update({nick,region:$('#p-reg').value}),'저장했어요');return}
   if(f.id==='enter'){const F=st.form,ids=collect();
