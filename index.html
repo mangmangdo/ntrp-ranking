@@ -40,6 +40,8 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",sys
 .chip.e{background:var(--ball);color:#183000}
 .chip.z{background:var(--soft);color:var(--mute)}
 .chip.lv{background:var(--soft);color:var(--ink)}
+.chip.ok{background:#e3f4d4;color:#2b5a00}.chip.wait{background:#fff1c2;color:#6b4e00}.chip.bad{background:#fde0e0;color:#9a1c1c}
+.dhead{font-size:13px;font-weight:700;color:var(--mute);padding:10px 0 2px}.cres .acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.cres .acts .btn{min-height:34px;padding:5px 12px;font-size:14px}.cres.void b,.cres.void .num{text-decoration:line-through;opacity:.6}.ctab{width:100%;border-collapse:collapse;font-size:14px}.ctab th{font-size:12px;color:var(--mute);font-weight:500;text-align:left;padding:6px 4px}.ctab td{padding:7px 4px;border-top:1px solid var(--line);font-family:Archivo,inherit}.ctab tr.me td{background:var(--soft)}.wkh{width:100%;background:none;border:0;padding:4px 0;font:inherit;color:inherit;cursor:pointer;text-align:left;gap:8px}.chk{display:flex;gap:8px;align-items:center;font-weight:700;margin-top:10px}.chk input{width:20px;min-height:20px;margin:0}.cedit{background:var(--soft);border-radius:12px;padding:10px;margin-top:8px}
 .fig{position:relative;height:120px;margin-top:10px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 h1{font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:14px 0 4px}
@@ -243,7 +245,7 @@ function compute(players,matches,now){
   for(const p of players){P[p.id]={...p,S:mk(p.startNtrp,p.startRd),D:mk(p.startNtrp,p.startRd)};for(const k of['S','D'])P[p.id][k].hist.push({t:p.createdAt||0,n:p.startNtrp})}
   const floor=(toR(5)-1500)/SC;
   const res={},pair={};
-  const conf=matches.filter(m=>isConfirmed(m,now)&&[...m.a,...m.b].every(id=>P[id])).sort((x,y)=>(Date.parse(x.playedOn)-Date.parse(y.playedOn))||(x.createdAt-y.createdAt));
+  const conf=matches.filter(m=>m.rated!==false&&isConfirmed(m,now)&&[...m.a,...m.b].every(id=>P[id])).sort((x,y)=>(Date.parse(x.playedOn)-Date.parse(y.playedOn))||(x.createdAt-y.createdAt));
   for(const m of conf){
     const t=Date.parse(m.playedOn)+12*36e5,K=m.kind;
     const A=m.a.map(id=>P[id]),B=m.b.map(id=>P[id]);
@@ -436,9 +438,9 @@ function vClub(cid){
   const isMem0=me&&ids.has(me);
   if(!isMem0&&!st.owner&&!st.demo){hero(`<button class="back" data-act="cback">← 클럽 목록</button><h1>${esc(c.name)}</h1><p class="sub">${esc(c.region||'')} · 회원 ${clubCount(cid)}명</p>`);
     return `<div class="note" style="margin-top:14px">클럽 회원만 회원 명단, 클럽 내 순위, 회원끼리의 전적을 볼 수 있어요. 가입하려면 클럽장이나 운영자에게 등록을 요청하세요.</div>`}
-  const inner=C.conf.filter(m=>m.kind===K&&[...m.a,...m.b].every(id=>ids.has(id)));
+  const inner=clubMatches(ids).filter(m=>m.kind===K&&cStOf(m,now())==='conf').reverse();
   const rec={};for(const p of mem)rec[p.id]={w:0,l:0};
-  for(const m of inner){const r=C.res[m.id];for(const id of m.a)(r.winA?rec[id].w++:rec[id].l++);for(const id of m.b)(r.winA?rec[id].l++:rec[id].w++)}
+  for(const m of inner){const r=tally(m.sets||[]);for(const id of m.a)(r.winA?rec[id].w++:rec[id].l++);for(const id of m.b)(r.winA?rec[id].l++:rec[id].w++)}
   const list=mem.slice().sort((a,b)=>b[K].ntrp-a[K].ntrp);
   const isMem=me&&ids.has(me);
   hero(`<button class="back" data-act="cback">← 클럽 목록</button><h1>${esc(c.name)}</h1><p class="sub">${esc(c.region||'')} · 회원 ${mem.length}명 · 클럽 안 ${K==='S'?'단식':'복식'} ${inner.length}경기</p>`);
@@ -451,15 +453,65 @@ function vClub(cid){
   const boss=isClubBoss(c),addable=boss?Object.values(C.P).filter(p=>!ids.has(p.id)).sort((a,b)=>a.nick.localeCompare(b.nick,'ko')):[];
   const meets=data().events.filter(e=>e.type==='meet'&&e.clubA===cid).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const meetCnt=eid=>C.conf.filter(m=>m.eventId===eid).length;
-  return demoBar()+`<div class="btns">${boss?`<button class="btn ball" data-act="meet" data-id="${esc(cid)}">모임날 결과 입력</button>`:''}${me&&isMem&&!st.demo?`<button class="btn warn" data-act="leave" data-id="${esc(cid)}">클럽 나가기</button>`:''}</div>
-  <div class="seg" style="margin-top:14px"><button data-rk="kind:S" class="${K==='S'?'on':''}">단식</button><button data-rk="kind:D" class="${K==='D'?'on':''}">복식</button></div>
+  const top=demoBar()+`<div class="btns">${boss?`<button class="btn ball" data-act="meet" data-id="${esc(cid)}">경기 결과 입력</button>`:''}${me&&isMem&&!st.demo?`<button class="btn warn" data-act="leave" data-id="${esc(cid)}">클럽 나가기</button>`:''}</div>
+  <div class="seg" style="margin-top:14px"><button data-act="ctab" data-id="home" class="${st.ctab!=='res'?'on':''}">클럽 홈</button><button data-act="ctab" data-id="res" class="${st.ctab==='res'?'on':''}">경기 기록</button></div>`;
+  if(st.ctab==='res')return top+vClubRes(cid,ids,boss);
+  return top+`<div class="seg" style="margin-top:10px"><button data-rk="kind:S" class="${K==='S'?'on':''}">단식</button><button data-rk="kind:D" class="${K==='D'?'on':''}">복식</button></div>
   <h2>클럽 내 순위</h2><div class="rhead"><span>#</span><span>회원</span><span>Rating</span><span>클럽 안</span></div>
   ${list.length?list.map((p,i)=>`<div class="rank${p.id===me?' me':''}" data-player="${esc(p.id)}"><div class="pos">${i+1}</div><div class="who"><b>${esc(p.nick)}</b><span>${tierOf(p[K].ntrp)}${p[K].prov?' · 잠정':''}</span></div><div class="n">${f2(p[K].ntrp)}</div><div class="pt">${rec[p.id].w}승 ${rec[p.id].l}패</div></div>`).join(''):'<div class="empty">아직 회원이 없어요.</div>'}
   ${h2h}
   ${meets.length?`<h2>모임날 기록</h2><div class="card">${meets.slice(0,8).map(e=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(e.date)}</span><span class="mute small">${meetCnt(e.id)}경기</span></div>`).join('')}</div>`:''}
-  <h2>클럽 안 최근 경기</h2><div class="card">${inner.length?inner.slice(-15).reverse().map(m=>{const r=C.res[m.id];return `<div class="m"><div class="wl w">${r.winA?'A':'B'}</div><div><b>${esc(teamName(m.a))}</b> vs ${esc(teamName(m.b))} <span class="num">${esc(m.sets.map(s=>s.join('-')).join(' '))}</span><div class="small mute">${esc(m.playedOn)} · ${r.winA?esc(teamName(m.a)):esc(teamName(m.b))} 승</div></div><div></div></div>`}).join(''):'<div class="empty">회원끼리 확정된 경기가 아직 없어요.</div>'}</div>
+  <h2>클럽 안 최근 경기</h2><div class="card">${inner.length?inner.slice(-15).reverse().map(m=>{const r=tally(m.sets||[]);return `<div class="m"><div class="wl w">${r.winA?'A':'B'}</div><div><b>${esc(teamName(m.a))}</b> vs ${esc(teamName(m.b))} <span class="num">${esc(m.sets.map(s=>s.join('-')).join(' '))}</span><div class="small mute">${esc(m.playedOn)} · ${r.winA?esc(teamName(m.a)):esc(teamName(m.b))} 승</div></div><div></div></div>`}).join(''):'<div class="empty">회원끼리 확정된 경기가 아직 없어요.</div>'}</div>
   ${boss?`<h2>회원 관리 (${st.owner?'운영자':'클럽장'})</h2><div class="card">${addable.length?`<div class="row" style="gap:8px"><select id="cm-add" aria-label="추가할 선수">${addable.map(p=>`<option value="${esc(p.id)}">${esc(p.nick)}${p.managed?' (직접 등록)':''}</option>`).join('')}</select><button class="btn" data-act="addm" data-id="${esc(cid)}">추가</button></div>`:'<p class="small mute">추가할 선수가 없어요.</p>'}${list.map(p=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(p.nick)}</span><button class="btn warn" data-act="rmm" data-id="${esc(cid)}" data-p="${esc(p.id)}" style="min-height:36px;padding:6px 10px">빼기</button></div>`).join('')}</div>`:''}
   <p class="small mute" style="margin-top:14px">클럽 안 순위는 김치 Rating 순이고, 오른쪽 숫자는 회원끼리 한 경기만 센 전적이에요.</p>`;
+}
+
+const CST={conf:['확정','ok'],pend:['확인 대기','wait'],disp:['이의 제기','bad'],void:['무효','z']};
+const cStOf=(m,n)=>m.status==='void'?'void':m.status==='disputed'?'disp':isConfirmed(m,n)?'conf':'pend';
+function clubMatches(ids){return data().matches.filter(m=>m.a.length&&[...m.a,...m.b].every(id=>ids.has(id))).sort((a,b)=>(b.playedOn||'').localeCompare(a.playedOn||'')||((b.createdAt||0)-(a.createdAt||0)))}
+function wkStart(d){const t=new Date((d||'1970-01-01')+'T00:00:00');const w=(t.getDay()+6)%7;t.setDate(t.getDate()-w);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')}
+function vClubRes(cid,ids,boss){
+  const f=st.cf||(st.cf={kind:'',per:''}),n=now(),all=clubMatches(ids),today=new Date().toISOString().slice(0,10);
+  const mons=[...new Set(all.map(m=>(m.playedOn||'').slice(0,7)).filter(Boolean))];
+  const inPer=m=>{const d=m.playedOn||'';return !f.per||(f.per==='m'?d.slice(0,7)===today.slice(0,7):f.per==='y'?d.slice(0,4)===today.slice(0,4):d.startsWith(f.per))};
+  const list=all.filter(m=>(!f.kind||m.kind===f.kind)&&inPer(m));
+  const nm=id=>esc(C.P[id]?.nick||'?');
+  // 회원별 누적 (확정 경기만)
+  const rec={};for(const id of ids)if(C.P[id])rec[id]={id,g:0,w:0,l:0,gf:0,ga:0};
+  for(const m of list){if(cStOf(m,n)!=='conf')continue;const r=tally(m.sets||[]);
+    for(const[side,win,gf,ga]of[[m.a,r.winA,r.ga,r.gb],[m.b,!r.winA,r.gb,r.ga]])for(const id of side){const x=rec[id];if(!x)continue;x.g++;win?x.w++:x.l++;x.gf+=gf;x.ga+=ga}}
+  const tab=Object.values(rec).filter(x=>x.g).sort((a,b)=>(b.w-a.w)||(b.w/b.g-a.w/a.g)||((b.gf-b.ga)-(a.gf-a.ga)));
+  let h=`<div class="filters" style="margin-top:10px"><select data-cf="per" aria-label="기간"><option value="">전체 기간</option><option value="m"${f.per==='m'?' selected':''}>이번 달</option><option value="y"${f.per==='y'?' selected':''}>올해</option>${mons.map(x=>`<option value="${x}"${f.per===x?' selected':''}>${x.replace('-','년 ')}월</option>`).join('')}</select>
+   <select data-cf="kind" aria-label="종류"><option value="">단식·복식</option><option value="S"${f.kind==='S'?' selected':''}>단식</option><option value="D"${f.kind==='D'?' selected':''}>복식</option></select></div>`;
+  h+=`<h2>회원별 누적 기록</h2>${tab.length?`<div class="card" style="padding:6px 12px"><table class="ctab"><thead><tr><th>#</th><th>회원</th><th>경기</th><th>승-패</th><th>승률</th><th>게임</th></tr></thead><tbody>${tab.map((x,i)=>`<tr${x.id===myId()?' class="me"':''}><td>${i+1}</td><td><b>${nm(x.id)}</b></td><td>${x.g}</td><td>${x.w}-${x.l}</td><td>${Math.round(x.w/x.g*100)}%</td><td>${x.gf-x.ga>=0?'+':''}${x.gf-x.ga}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card"><div class="empty">이 기간에 확정된 클럽 경기가 없어요.</div></div>'}`;
+  // 주별 기록
+  const wk={};for(const m of list)(wk[wkStart(m.playedOn)]||(wk[wkStart(m.playedOn)]=[])).push(m);
+  const keys=Object.keys(wk).sort().reverse();
+  h+=`<h2>주별 기록 (${keys.length}주 · ${list.length}경기)</h2>`;
+  if(!keys.length)h+=`<div class="card"><div class="empty">아직 기록이 없어요.${boss?' 위의 "경기 결과 입력"으로 넣어 보세요.':' 클럽장이 매주 결과를 넣으면 여기에 쌓여요.'}</div></div>`;
+  let shown=0;
+  for(const k of keys){
+    const ms=wk[k],d=new Date(k+'T00:00:00'),e=new Date(d);e.setDate(e.getDate()+6);
+    const wc={};for(const m of ms){if(cStOf(m,n)!=='conf')continue;const r=tally(m.sets||[]);for(const id of r.winA?m.a:m.b)wc[id]=(wc[id]||0)+1}
+    const best=Object.entries(wc).sort((a,b)=>b[1]-a[1]),top=best.length?best.filter(x=>x[1]===best[0][1]).map(x=>nm(x[0])).join(', ')+` ${best[0][1]}승`:'';
+    const open=st.wkOpen?st.wkOpen===k:shown===0;
+    h+=`<div class="card"><button class="row wkh" data-act="wk" data-id="${k}" aria-expanded="${open}"><span><b>${d.getMonth()+1}월 ${d.getDate()}일 주</b><span class="small mute" style="display:block">${d.getMonth()+1}/${d.getDate()}~${e.getMonth()+1}/${e.getDate()} · ${ms.length}경기${top?' · 최다승 '+top:''}</span></span><span class="mute">${open?'▲':'▼'}</span></button>`;
+    if(open){let last='';for(const m of ms){if(m.playedOn!==last){last=m.playedOn;h+=`<div class="dhead">${esc(m.playedOn)}</div>`}h+=cresRow(m,n,boss,nm)}}
+    h+=`</div>`;shown++;
+  }
+  h+=`<p class="small mute" style="margin-top:12px">나온 선수가 모두 이 클럽 회원인 경기만 세요. 누적 기록은 확정된 경기만 세고, 순서는 승수 → 승률 → 게임 득실이에요.${boss?' 클럽장과 운영자는 경기마다 스코어·날짜를 고치거나 무효로 할 수 있고, 고치기 전 기록은 남아요.':''}</p>`;
+  return h;
+}
+function cresRow(m,n,boss,nm){
+  const s=cStOf(m,n),{winA}=tally(m.sets||[]),ed=st.cedit===m.id;
+  const src=!m.eventId?'개인 입력':((data().events.find(x=>x.id===m.eventId)?.type==='meet')||String(m.eventId).startsWith('meet_'))?'모임날':'교류전';
+  return `<div class="m cres${s==='void'?' void':''}"><div class="wl ${winA?'w':'l'}">${m.kind==='D'?'복':'단'}</div><div style="flex:1;min-width:0"><b>${m.a.map(nm).join(' · ')}</b> vs ${m.b.map(nm).join(' · ')} <span class="num">${esc((m.sets||[]).map(x=>x.join('-')).join(' '))}</span>
+     <div class="small mute">${winA?m.a.map(nm).join(' · '):m.b.map(nm).join(' · ')} 승 · ${src}${s!=='conf'?` <span class="chip ${CST[s][1]}">${CST[s][0]}</span>`:''}${m.rated===false?' <span class="chip z">Rating 미반영</span>':''}${m.editedAt?' · 고친 기록 있음':''}</div>
+     ${boss&&!ed?`<div class="acts"><button class="btn ghost" data-act="cedit" data-id="${esc(m.id)}">고치기</button>${s==='void'?`<button class="btn ghost" data-act="cundo" data-id="${esc(m.id)}">되살리기</button>`:`<button class="btn warn" data-act="cvoid" data-id="${esc(m.id)}">무효</button>`}</div>`:''}
+     ${ed?`<div class="cedit"><div class="row" style="gap:8px"><div style="flex:1"><label for="ce-date">날짜</label><input type="date" id="ce-date" value="${esc(m.playedOn||'')}"></div><div style="flex:1"><label for="ce-fmt">형식</label><select id="ce-fmt">${Object.entries(FMT).map(([k,v])=>`<option value="${k}"${(m.fmt||'1')===k?' selected':''}>${v.t}</option>`).join('')}</select></div></div>
+      <label for="ce-sc">스코어 (${m.a.map(nm).join(' · ')} 기준)</label><input id="ce-sc" value="${esc((m.sets||[]).map(x=>x.join('-')).join(' '))}" style="font-family:Archivo;font-weight:700">
+      <label class="chk"><input type="checkbox" id="ce-rated"${m.rated!==false?' checked':''}> 김치 Rating에도 반영</label>
+      <div class="btns"><button class="btn" data-act="cesave" data-id="${esc(m.id)}">저장</button><button class="btn ghost" data-act="cecancel">취소</button></div></div>`:''}</div></div>`;
 }
 const HC_PER=4,HC_MAX=6;
 const hcpOf=(na,nb)=>Math.min(HC_MAX,Math.round(Math.abs(na-nb)*HC_PER));
@@ -537,12 +589,12 @@ function vEvent(eid){
 }
 const QS={'1':['6-0','6-1','6-2','6-3','6-4','7-5','7-6'],'P':['8-2','8-3','8-4','8-5','8-6','9-7','9-8']};
 const meetKey=cid=>'meet-draft-'+cid;
-function meetSave(){const M=st.meet;if(!M)return;try{localStorage.setItem(meetKey(M.cid),JSON.stringify({date:M.date,fmt:M.fmt,kind:M.kind,att:M.att,list:M.list}))}catch(e){}}
+function meetSave(){const M=st.meet;if(!M)return;try{localStorage.setItem(meetKey(M.cid),JSON.stringify({date:M.date,fmt:M.fmt,rated:!!M.rated,kind:M.kind,att:M.att,list:M.list}))}catch(e){}}
 function meetOpen(cid){let d={};try{d=JSON.parse(localStorage.getItem(meetKey(cid))||'{}')||{}}catch(e){}
-  st.meet={cid,date:d.date||st.form.date,fmt:d.fmt||'1',kind:d.kind||'S',att:Array.isArray(d.att)?d.att:[],slots:[],list:Array.isArray(d.list)?d.list:[],editAtt:!(d.att&&d.att.length)}}
+  st.meet={cid,date:d.date||st.form.date,fmt:d.fmt||'1',rated:d.rated===true,kind:d.kind||'S',att:Array.isArray(d.att)?d.att:[],slots:[],list:Array.isArray(d.list)?d.list:[],editAtt:!(d.att&&d.att.length)}}
 function vMeet(){
   const M=st.meet,c=data().clubs.find(x=>x.id===M.cid);
-  hero(`<button class="back" data-act="meetback">← ${esc(c?.name||'클럽')}</button><h1>모임날 결과 입력</h1><p class="sub">참석자를 고르고, 경기마다 선수를 누른 뒤 스코어를 누르면 돼요. 다 넣고 한 번에 저장해요.</p>`);
+  hero(`<button class="back" data-act="meetback">← ${esc(c?.name||'클럽')}</button><h1>클럽 경기 결과 입력</h1><p class="sub">참석자를 고르고, 경기마다 선수를 누른 뒤 스코어를 누르면 돼요. 다 넣고 한 번에 저장해요.</p>`);
   const ids=memberIds(M.cid),mem=[...ids].map(id=>C.P[id]).filter(Boolean).sort((a,b)=>a.nick.localeCompare(b.nick,'ko'));
   const att=M.att.filter(id=>ids.has(id)),need=M.kind==='D'?4:2,half=need/2;
   const nm=id=>esc(C.P[id]?.nick||'?');
@@ -550,7 +602,7 @@ function vMeet(){
   const A=[...Array(half)].map((_,i)=>slotTxt(i)).join(' · '),B=[...Array(half)].map((_,i)=>slotTxt(half+i)).join(' · ');
   const full=M.slots.length===need;
   const tally={};for(const r of M.list){const{winA}=tally_(r.sets);for(const id of r.a){(tally[id]||(tally[id]={w:0,l:0}))[winA?'w':'l']++}for(const id of r.b){(tally[id]||(tally[id]={w:0,l:0}))[winA?'l':'w']++}}
-  let h=`<div class="card" style="margin-top:14px"><div class="row" style="gap:10px"><div style="flex:1"><label for="m-date">날짜</label><input type="date" id="m-date" data-mf="date" value="${esc(M.date)}"></div><div style="flex:1"><label for="m-fmt">경기 형식</label><select id="m-fmt" data-mf="fmt">${Object.entries(FMT).map(([k,v])=>`<option value="${k}"${M.fmt===k?' selected':''}>${v.t}</option>`).join('')}</select></div></div></div>`;
+  let h=`<div class="card" style="margin-top:14px"><div class="row" style="gap:10px"><div style="flex:1"><label for="m-date">날짜</label><input type="date" id="m-date" data-mf="date" value="${esc(M.date)}"></div><div style="flex:1"><label for="m-fmt">경기 형식</label><select id="m-fmt" data-mf="fmt">${Object.entries(FMT).map(([k,v])=>`<option value="${k}"${M.fmt===k?' selected':''}>${v.t}</option>`).join('')}</select></div></div><label class="chk"><input type="checkbox" data-mf="rated"${M.rated?' checked':''}> 김치 Rating에도 반영</label><p class="small mute" style="margin:2px 0 0">${M.rated?'저장하면 김치 Rating과 포인트에도 반영돼요.':'체크하지 않으면 클럽 기록에만 남고 김치 Rating과 포인트는 그대로예요.'}</p></div>`;
   h+=`<h2>참석자 (${att.length}명)</h2>`;
   if(M.editAtt||!att.length)h+=`<div class="card"><div class="picks">${mem.map(p=>`<button class="pick${att.includes(p.id)?' on':''}" data-act="matt" data-id="${esc(p.id)}">${esc(p.nick)}</button>`).join('')||'<span class="mute small">회원이 없어요</span>'}</div><div class="btns"><button class="btn ghost" data-act="mall">전체 선택</button><button class="btn" data-act="mattok"${att.length<2?' disabled':''}>참석자 확정</button></div></div>`;
   else{
@@ -563,7 +615,7 @@ function vMeet(){
      <div class="row" style="gap:8px;margin-top:8px"><input id="m-txt" placeholder="${M.fmt==='3'?'6-4 3-6 10-8':'직접 입력 예: 6-4'}" aria-label="스코어 직접 입력" style="font-family:Archivo;font-weight:700"><button class="btn ghost" style="white-space:nowrap" data-act="mtxt"${full?'':' disabled'}>넣기</button></div></div>`;
   }
   h+=`<h2>오늘 넣은 결과 (${M.list.length})</h2><div class="card">${M.list.length?M.list.map((r,i)=>`<div class="m"><div class="wl ${tally_(r.sets).winA?'w':'l'}">${r.kind==='D'?'복':'단'}</div><div><b>${r.a.map(nm).join(' · ')}</b> vs ${r.b.map(nm).join(' · ')} <span class="num">${esc(r.sets.map(x=>x.join('-')).join(' '))}</span></div><button class="x" data-act="mdel" data-i="${i}" aria-label="삭제">×</button></div>`).join(''):'<div class="empty">아직 없어요.</div>'}</div>`;
-  if(M.list.length)h+=`<p class="small mute">${Object.entries(tally).map(([id,t])=>`${nm(id)} ${t.w}승${t.l}패`).join(' · ')}</p><button class="btn ball" data-act="msave" style="width:100%;margin-top:6px">${M.list.length}경기 모두 저장하고 확정</button><p class="small mute">클럽장·운영자가 넣은 모임날 결과는 상대 확인 없이 바로 확정되고 김치 Rating과 포인트에 반영돼요. 저장 전에는 이 기기에만 임시로 남아 있어요.</p>`;
+  if(M.list.length)h+=`<p class="small mute">${Object.entries(tally).map(([id,t])=>`${nm(id)} ${t.w}승${t.l}패`).join(' · ')}</p><button class="btn ball" data-act="msave" style="width:100%;margin-top:6px">${M.list.length}경기 모두 저장하고 확정</button><p class="small mute">클럽장·운영자가 넣은 결과는 상대 확인 없이 바로 확정돼 클럽 기록에 쌓여요. ${M.rated?'김치 Rating과 포인트에도 반영돼요.':'김치 Rating에는 반영되지 않아요 (위에서 체크하면 반영).'} 저장 전에는 이 기기에만 임시로 남아 있어요.</p>`;
   return h;
 }
 const tally_=sets=>tally(sets);
@@ -575,10 +627,10 @@ async function meetSaveAll(){
   const ok=await write(async()=>{
     if(!findE(eid))await st.db.collection('events').doc(eid).set({type:'meet',name:clubName(M.cid)+' 모임 '+M.date,clubA:M.cid,clubB:'',date:M.date,kind:'S',pairs:[],createdBy:st.uid,createdAt:Date.now()});
     while(M.list.length){const r=M.list[0],mid='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-      await matchDoc(mid).set({kind:r.kind,a:r.a,b:r.b,sets:r.sets,fmt:r.fmt,playedOn:M.date,createdAt:Date.now(),by:st.uid,status:'confirmed',confirmedBy:st.uid,confirmedAt:Date.now(),eventId:eid});
+      await matchDoc(mid).set({kind:r.kind,a:r.a,b:r.b,sets:r.sets,fmt:r.fmt,playedOn:M.date,createdAt:Date.now(),by:st.uid,status:'confirmed',confirmedBy:st.uid,confirmedAt:Date.now(),eventId:eid,rated:!!M.rated});
       M.list.shift();n++;meetSave()}
   });
-  toast(ok?`${n}경기를 저장했어요. 김치 Rating에 반영됐어요`:`${n}경기까지 저장했고 나머지는 실패했어요. 다시 눌러 주세요`);
+  toast(ok?`${n}경기를 저장했어요. `+(M.rated?'김치 Rating에도 반영됐어요':'클럽 기록에만 남겼어요'):`${n}경기까지 저장했고 나머지는 실패했어요. 다시 눌러 주세요`);
   render();
 }
 function vEnter(){
@@ -664,7 +716,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.tab||t.dataset.go){st.tab=t.dataset.tab||t.dataset.go;st.player=null;st.club=null;st.ev=null;st.meet=null;scrollTo(0,0);return render()}
   if(t.dataset.rk){const[k,v]=t.dataset.rk.split(':');st.rk[k]=v;st.player=null;return render()}
   if(t.dataset.ev){st.ev=t.dataset.ev;st.evSel=null;scrollTo(0,0);return render()}
-  if(t.dataset.club){st.club=t.dataset.club;st.tab='club';scrollTo(0,0);return render()}
+  if(t.dataset.club){st.club=t.dataset.club;st.ctab='home';st.cedit=null;st.tab='club';scrollTo(0,0);return render()}
   if(t.dataset.player){if(st.tab!=='rank'){st.back=st.tab;st.tab='rank'}else st.back=null;st.player=t.dataset.player;scrollTo(0,0);return render()}
   if(t.dataset.fk){st.form.kind=t.dataset.fk;return render()}
   const a=t.dataset.act,id=t.dataset.id;
@@ -687,6 +739,14 @@ document.addEventListener('click',async e=>{
 
   if(a==='cback'){st.club=null;return render()}
   if(a==='meet'){meetOpen(id);scrollTo(0,0);return render()}
+  if(a==='wk'){st.wkOpen=st.wkOpen===id?'-':id;return render()}
+  if(a==='ctab'){st.ctab=id;st.cedit=null;return render()}
+  if(a==='cedit'){st.cedit=id;render();document.getElementById('ce-sc')?.focus();return}
+  if(a==='cecancel'){st.cedit=null;return render()}
+  if(a==='cesave'){const m=findM(id);if(!m)return;const fmt=$('#ce-fmt').value,sets=parseSets($('#ce-sc').value),d=$('#ce-date').value;const v=validSets(sets,fmt);if(v)return toast(v);if(!d)return toast('날짜를 넣으세요');
+    const ok=await write(()=>matchDoc(id).update({sets,fmt,playedOn:d,rated:!!$('#ce-rated')?.checked,editedBy:st.uid,editedAt:Date.now(),edits:[...(m.edits||[]).slice(-9),{sets:m.sets,fmt:m.fmt||'1',playedOn:m.playedOn,by:st.uid,at:Date.now()}]}),'고쳤어요');if(ok)st.cedit=null;render();return}
+  if(a==='cvoid'){const m=findM(id);if(!m)return;if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 무효로?';return}await write(()=>matchDoc(id).update({status:'void',prevStatus:m.status,voidedBy:st.uid,voidedAt:Date.now()}),'무효로 했어요. 기록과 김치 Rating에서 빠져요');return}
+  if(a==='cundo'){const m=findM(id);if(!m)return;await write(()=>matchDoc(id).update({status:m.prevStatus&&m.prevStatus!=='void'?m.prevStatus:'confirmed',restoredBy:st.uid,restoredAt:Date.now()}),'되살렸어요');return}
   if(a==='meetback'){st.meet=null;return render()}
   if(st.meet&&a&&a[0]==='m'){const M=st.meet,need=M.kind==='D'?4:2;
     if(a==='matt'){M.att=M.att.includes(id)?M.att.filter(x=>x!==id):[...M.att,id];M.slots=M.slots.filter(x=>M.att.includes(x))}
@@ -724,9 +784,10 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.dataset.mf&&st.meet){st.meet[t.dataset.mf]=t.value;meetSave();return render()}
+  if(t.dataset.mf&&st.meet){st.meet[t.dataset.mf]=t.type==='checkbox'?t.checked:t.value;meetSave();return render()}
   if(t.dataset.rkf){st.rk[t.dataset.rkf]=t.value;return render()}
   if(t.dataset.evp){const[sd,id]=t.dataset.evp.split(':');st.evSel=st.evSel||{A:new Set(),B:new Set()};t.checked?st.evSel[sd].add(id):st.evSel[sd].delete(id);return}
+  if(t.dataset.cf){st.cf=st.cf||{};st.cf[t.dataset.cf]=t.value;return render()}
   if(t.dataset.h2h){st.h2h=st.h2h||{};st.h2h[t.dataset.h2h]=t.value;return render()}
   if(t.id==='f-admin'){st.form.admin=t.checked;return render()}
   if(t.dataset.ff){st.form[t.dataset.ff]=t.value;if(t.dataset.ff==='fmt'){st.form.sets=t.value==='3'?[['',''],['','']]:[st.form.sets[0]]}return render()}
